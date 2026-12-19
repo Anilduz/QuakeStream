@@ -7,6 +7,8 @@
 
 **Real-time earthquake map for Türkiye**, built with .NET Aspire, SignalR and Blazor.
 
+🇹🇷 [Türkçe açıklama](#türkçe)
+
 QuakeStream polls the official **AFAD** event service (with **USGS** as an automatic fallback),
 normalizes the events, keeps track of revisions (providers often update magnitude and location
 minutes after the first report) and pushes every change to the browser the moment it is seen.
@@ -105,6 +107,46 @@ dotnet test
 - [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/fdsnws/event/1/)
 
 This is a portfolio project for information only. It is **not** an early-warning system; follow AFAD for official guidance.
+
+## Türkçe
+
+**QuakeStream**, Türkiye için gerçek zamanlı deprem haritasıdır. .NET Aspire, SignalR ve Blazor ile geliştirildi.
+
+Uygulama resmi **AFAD** deprem servisini düzenli aralıklarla sorgular; AFAD'a ulaşılamazsa otomatik olarak **USGS**'e geçer. Gelen olayları tek bir modele dönüştürür, revizyonları takip eder (sağlayıcılar büyüklük ve konum bilgisini ilk duyurudan dakikalar sonra güncelleyebiliyor) ve her değişikliği görüldüğü anda tarayıcıya iletir.
+
+### Öne çıkanlar
+
+- **Canlı harita**: Leaflet + CARTO koyu tema; işaretçinin boyutu ve rengi büyüklüğe göre değişir, yeni depremler yanıp söner.
+- **Polling yok, push var**: Tarayıcı hiçbir zaman sorgu atmaz; değişiklik API → SignalR → Blazor circuit → JS yoluyla gelir.
+- **Revizyon takibi**: Olaylar id'ye göre upsert edilir; istemciye olayın yeni mi yoksa güncelleme mi olduğu bildirilir.
+- **Sağlayıcı yedeği**: Önce AFAD, düşerse USGS. İkisi de tek bir `IEarthquakeSource` arayüzünün arkasında.
+- **Gözlemlenebilirlik**: Özel OpenTelemetry metrikleri ve trace'ler Aspire dashboard'unda HTTP ve SignalR telemetrisiyle birlikte görünür.
+- **Dayanıklılık**: Aspire service defaults ile gelen retry, circuit breaker ve timeout ayarları.
+- Tarayıcı dışı kullanım için OpenAPI destekli **REST API** (`/api/quakes`, `/api/quakes/{id}`, `/api/quakes/stats`) ve `/hubs/quakes` SignalR hub'ı.
+
+### Çalıştırma
+
+Gereksinim: .NET 10 SDK.
+
+```bash
+git clone https://github.com/Anilduz/QuakeStream
+cd QuakeStream
+dotnet run --project src/QuakeStream.AppHost
+```
+
+Konsolda Aspire dashboard adresi yazar; haritayı görmek için oradan `web` endpoint'ini açın. Aspire olmadan çalıştırmak isterseniz `src/QuakeStream.Api` ve `src/QuakeStream.Web` projelerini `--launch-profile http` ile ayrı ayrı başlatabilirsiniz. Sorgu aralığı ve minimum büyüklük gibi ayarlar `src/QuakeStream.Api/appsettings.json` içinde.
+
+### Testler
+
+```bash
+dotnet test
+```
+
+AFAD yanıtlarındaki string/sayı karışık alanlar, `FakeTimeProvider` ile sürülen ingestion worker ve gerçek bir SignalR istemcisiyle yapılan entegrasyon testi kapsanıyor.
+
+### Uyarı
+
+Bu proje bilgilendirme amaçlı bir portfolyo çalışmasıdır, **erken uyarı sistemi değildir**. Resmi bilgi ve yönlendirmeler için AFAD'ı takip edin.
 
 ## License
 
