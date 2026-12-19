@@ -1,0 +1,167 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using QuakeStream.Core
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IJSRuntime JS
+
+<PageTitle>QuakeStream · Canlı deprem haritası</PageTitle>
+
+<div class="shell">
+    <aside class="panel">
+        <header>
+            <h1>QuakeStream</h1>
+            <span class="state state-@Feed.State.ToString().ToLowerInvariant()">@StateLabel</span>
+        </header>
+
+        <section class="stats">
+            <div><b>@Last24h.Count</b><small>son 24 saat</small></div>
+            <div><b>@(Strongest is null ? "–" : $"M{Strongest.Magnitude:0.0}")</b><small>en büyük (24s)</small></div>
+            <div><b>@Visible.Count</b><small>listede</small></div>
+        </section>
+
+        <label class="filter">
+            Min. büyüklük: <b>@_minMagnitude.ToString("0.0")</b>
+            <input type="range" min="0" max="6" step="0.5" @bind="_minMagnitude" @bind:event="oninput" @bind:after="ApplyFilterAsync" />
+        </label>
+
+        @if (_latestAlert is { } alert)
+        {
+            <div class="alert" @onclick="() => FocusAsync(alert.Id)">
+                Yeni deprem: <b>M@(alert.Magnitude.ToString("0.0"))</b> · @alert.Location
+            </div>
+        }
+
+        <ol class="list">
+            @foreach (var q in Visible.Take(100))
+            {
+                <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant() @(q.Id == _selectedId ? "selected" : null)"
+                    @onclick="() => FocusAsync(q.Id)">
+                    <span class="mag">@q.Magnitude.ToString("0.0")</span>
+                    <span class="where">@q.Location</span>
+                    <span class="when">@q.OccurredAt.ToLocalTime().ToString("dd.MM HH:mm") · @q.DepthKm.ToString("0.#") km</span>
+                </li>
+            }
+        </ol>
+
+        <footer>Veri: AFAD (yedek: USGS). Bilgilendirme amaçlıdır.</footer>
+    </aside>
+
+    <div id="map" class="map"></div>
+</div>
+
+@code {
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<Home>? _ref;
+    private double _minMagnitude = 2.0;
+    private string? _selectedId;
+    private Earthquake? _latestAlert;
+
+    private IReadOnlyList<Earthquake> All => Feed.Snapshot();
+    private List<Earthquake> Visible => All.Where(q => q.Magnitude >= _minMagnitude).ToList();
+    private List<Earthquake> Last24h => All.Where(q => q.OccurredAt >= DateTimeOffset.UtcNow.AddHours(-24)).ToList();
+    private Earthquake? Strongest => Last24h.MaxBy(q => q.Magnitude);
+
+    private string StateLabel => Feed.State switch
+    {
+        FeedState.Live => "● canlı",
+        FeedState.Reconnecting => "yeniden bağlanıyor…",
+        _ => "bağlanıyor…",
+    };
+
+    protected override void OnInitialized()
+    {
+        Feed.Received += OnReceived;
+        Feed.StateChanged += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _ref = DotNetObjectReference.Create(this);
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
+        await _module.InvokeVoidAsync("init", "map", All, _ref);
+        await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+    }
+
+    private void OnReceived(Earthquake quake, bool isRevision) => _ = InvokeAsync(async () =>
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("upsert", quake, isRevision, true);
+            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+        }
+
+        if (!isRevision && quake.Magnitude >= 4.0)
+        {
+            _latestAlert = quake;
+        }
+
+        StateHasChanged();
+    });
+
+    private void OnStateChanged() => _ = InvokeAsync(async () =>
+    {
+        // First connect delivers the backlog; push it to the map.
+        if (_module is not null && Feed.State == FeedState.Live)
+        {
+            foreach (var q in All.Reverse())
+            {
+                await _module.InvokeVoidAsync("upsert", q, false, false);
+            }
+
+            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+        }
+
+        StateHasChanged();
+    });
+
+    private async Task ApplyFilterAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+        }
+    }
+
+    [JSInvokable]
+    public Task Select(string id)
+    {
+        _selectedId = id;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task FocusAsync(string id)
+    {
+        _selectedId = id;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("focus", id);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Feed.Received -= OnReceived;
+        Feed.StateChanged -= OnStateChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("dispose");
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit already gone.
+            }
+        }
+
+        _ref?.Dispose();
+    }
+}
