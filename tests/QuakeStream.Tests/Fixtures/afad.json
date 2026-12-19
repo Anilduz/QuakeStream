@@ -1,0 +1,36 @@
+[
+  {
+    "rms": "0.42",
+    "eventID": "654321",
+    "location": "Sındırgı (Balıkesir)",
+    "latitude": "39.2185",
+    "longitude": "28.1702",
+    "depth": "11.02",
+    "type": "MW",
+    "magnitude": "4.6",
+    "country": "Türkiye",
+    "province": "Balıkesir",
+    "district": "Sındırgı",
+    "neighborhood": "Çaygören",
+    "date": "2026-12-18T21:04:12",
+    "isEventUpdate": false,
+    "lastUpdateDate": null
+  },
+  {
+    "eventID": 654300,
+    "location": "Ege Denizi - [12.31 km] Datça (Muğla)",
+    "latitude": 36.62,
+    "longitude": 27.71,
+    "depth": 7.5,
+    "type": "ML",
+    "magnitude": 2.1,
+    "country": null,
+    "province": null,
+    "district": null,
+    "date": "2026-12-18T19:00:01"
+  },
+  {
+    "eventID": "broken-without-date",
+    "magnitude": "3.0"
+  }
+]
