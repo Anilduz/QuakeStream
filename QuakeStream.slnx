@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QuakeStream.Api/QuakeStream.Api.csproj" />
+    <Project Path="src/QuakeStream.AppHost/QuakeStream.AppHost.csproj" />
+    <Project Path="src/QuakeStream.Core/QuakeStream.Core.csproj" />
+    <Project Path="src/QuakeStream.ServiceDefaults/QuakeStream.ServiceDefaults.csproj" />
+    <Project Path="src/QuakeStream.Web/QuakeStream.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QuakeStream.Tests/QuakeStream.Tests.csproj" />
+  </Folder>
+</Solution>
