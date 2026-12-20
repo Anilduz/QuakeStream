@@ -166,3 +166,4 @@ select { width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border:
 
 .crumbs { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .lead { color: #cfd3dc; margin: 14px 0 0; }
+.qs-consent-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

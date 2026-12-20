@@ -8,6 +8,7 @@
 @using QuakeStream.Web.Components.Shared
 @using QuakeStream.Web.Localization
 @using QuakeStream.Web.Services
+@inject QuakeStream.Web.Admin.AnalyticsSettings Analytics
 @inject QuakeFeed Feed
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -244,6 +245,10 @@
             @T("footer.data")<br />
             <a href="@L10n.PrivacyPath(_lang)">@T("privacy")</a> · <a href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")">RSS</a> ·
             <a href="/openapi/v1.json">API</a> · <a href="https://github.com/Anilduz/QuakeStream" rel="noopener">GitHub</a>
+            @if (Analytics.Current.GtmId is not null)
+            {
+                <text> · </text><button type="button" class="qs-consent-link" data-consent="open">@(_lang == L10n.En ? "Cookie settings" : "Çerez tercihleri")</button>
+            }
         </footer>
     </aside>
 

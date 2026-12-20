@@ -117,6 +117,8 @@ Sign in at `/cms/giris` to see ingestion status, sources, application logs and e
 
 The site process needs write access to `App_Data/` for the database.
 
+Other panel pages: **Bakım modu** (`/cms/bakim`, 503 maintenance page for visitors) and **Analitik ve SEO** (`/cms/analitik`): Google Tag Manager container id and an optional Search Console verification token. GTM loads only after the visitor accepts analytics in the cookie window (Consent Mode v2, all signals denied by default); without a container id no banner is shown. `Analytics:GtmId` in configuration works as a fallback.
+
 ## Tests
 
 ```bash
