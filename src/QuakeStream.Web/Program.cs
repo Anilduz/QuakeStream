@@ -49,6 +49,7 @@ builder.Services.AddSingleton<LogStore>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<StorageUsage>();
 builder.Services.AddSingleton<MaintenanceStore>();
+builder.Services.AddSingleton<AnalyticsSettings>();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 

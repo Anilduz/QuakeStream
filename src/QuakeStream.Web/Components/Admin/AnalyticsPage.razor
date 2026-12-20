@@ -1,0 +1,102 @@
+@page "/cms/analitik"
+@attribute [Authorize]
+@inject AnalyticsSettings Settings
+@inject TimeProvider Time
+@inject IConfiguration Configuration
+
+<PageTitle>Analitik ve SEO · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Analitik ve SEO</h1>
+        <p class="adm-muted">Google Etiket Yöneticisi ve Search Console. Etiketler yalnızca ziyaretçi çerez penceresinde onay verirse yüklenir (Consent Mode v2).</p>
+    </div>
+    <span class="adm-pill adm-pill-@(_state.GtmId is null ? "muted" : "ok")">@(_state.GtmId is null ? "● GTM kapalı" : $"● {_state.GtmId}")</span>
+</div>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="analytics" OnValidSubmit="SaveAsync" class="adm-form" novalidate>
+        @if (_message is not null)
+        {
+            <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+        }
+
+        <label class="adm-field">
+            <span>Google Etiket Yöneticisi kapsayıcı kimliği <small>(ör. GTM-ABC1234; boş bırakılırsa etiket ve çerez penceresi gösterilmez)</small></span>
+            <InputText @bind-Value="Input.GtmId" placeholder="GTM-XXXXXXX" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="adm-field">
+            <span>Search Console doğrulama kodu <small>(isteğe bağlı; "HTML etiketi" yönteminin content değeri ya da etiketin tamamı)</small></span>
+            <InputText @bind-Value="Input.SiteVerification" placeholder="google-site-verification içeriği" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <div class="adm-alert">
+            <p><b>Search Console</b></p>
+            <p>anilduz.com alan adı mülkü DNS ile doğrulandıysa deprem.anilduz.com da otomatik kapsanır, ek doğrulama gerekmez. Site haritası:
+                <code>@(BaseUrl)/sitemap.xml</code> (Türkçe ve İngilizce sayfalar, hreflang ile).</p>
+        </div>
+        @if (Configuration["Analytics:GtmId"] is { Length: > 0 } fromConfig && Input.GtmId is null or "")
+        {
+            <p class="adm-muted adm-note">Ayar dosyasında <code>@fromConfig</code> tanımlı; burası boşsa o kullanılır.</p>
+        }
+        @if (Settings.MemoryOnly)
+        {
+            <p class="adm-alert adm-alert-warn">Ayar veritabanına yazılamadı; uygulama yeniden başlayana kadar geçerli. App_Data yazma iznini kontrol edin.</p>
+        }
+
+        <div class="adm-actionbar">
+            <span class="adm-muted">Kaydedince sitedeki tüm sayfalarda hemen geçerli olur.</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    public sealed class AnalyticsInput
+    {
+        public string? GtmId { get; set; }
+        public string? SiteVerification { get; set; }
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public AnalyticsInput? Input { get; set; }
+
+    private AnalyticsState _state = AnalyticsState.Empty;
+    private string? _message;
+    private bool _ok;
+
+    private string BaseUrl => (Configuration["Site:BaseUrl"] ?? $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}").TrimEnd('/');
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = await Settings.LoadAsync();
+        Input ??= new AnalyticsInput { GtmId = _state.GtmId, SiteVerification = _state.SiteVerification };
+    }
+
+    private async Task SaveAsync()
+    {
+        var input = Input!;
+        var gtm = string.IsNullOrWhiteSpace(input.GtmId) ? null : input.GtmId.Trim().ToUpperInvariant();
+        if (gtm is not null && AnalyticsSettings.Normalize(gtm) is null)
+        {
+            _ok = false;
+            _message = "GTM kimliği GTM- ile başlamalı, ardından 4-12 harf veya rakam gelmeli (ör. GTM-ABC1234).";
+            return;
+        }
+
+        var verification = string.IsNullOrWhiteSpace(input.SiteVerification) ? null : AnalyticsSettings.Clean(input.SiteVerification);
+        if (!string.IsNullOrWhiteSpace(input.SiteVerification) && verification is null)
+        {
+            _ok = false;
+            _message = "Search Console doğrulama kodu tanınmadı. Search Console'daki etiketin content değerini yapıştırın.";
+            return;
+        }
+
+        await Settings.SaveAsync(new AnalyticsState(gtm, verification, Time.GetUtcNow(), HttpContext.User.Identity?.Name));
+        _state = Settings.Current;
+        Input = new AnalyticsInput { GtmId = _state.GtmId, SiteVerification = _state.SiteVerification };
+        _ok = true;
+        _message = gtm is null ? "Kaydedildi. GTM kapalı, çerez penceresi gösterilmiyor." : $"Kaydedildi. {gtm} onay veren ziyaretçilerde yükleniyor.";
+    }
+}

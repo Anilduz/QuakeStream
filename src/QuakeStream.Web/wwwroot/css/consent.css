@@ -1,0 +1,23 @@
+.qs-consent { position: fixed; z-index: 3000; left: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); box-sizing: border-box;
+    background: #12151c; color: #e6e8ee; border: 1px solid #232836; border-radius: 14px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.qs-consent[hidden] { display: none; }
+.qs-consent h2 { font-size: 1rem; margin: 0 0 6px; }
+.qs-consent p { margin: 0 0 12px; color: #b4bac8; font-size: .86rem; }
+.qs-consent a { color: #64d2ff; }
+.qs-consent-details { display: none; margin: 0 0 12px; }
+.qs-consent.show-details .qs-consent-details { display: grid; gap: 8px; }
+.qs-consent-details label { display: flex; gap: 10px; align-items: flex-start; font-size: .84rem; color: #b4bac8; }
+.qs-consent-details b { color: #e6e8ee; margin-right: 4px; }
+.qs-consent-details input { margin-top: 3px; accent-color: #64d2ff; }
+.qs-consent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.qs-consent-actions button { flex: 1 1 auto; font: inherit; font-weight: 600; font-size: .86rem; border-radius: 9px; padding: 9px 12px; cursor: pointer;
+    border: 1px solid #64d2ff; background: transparent; color: #64d2ff; }
+/* Accept and reject look the same: neither is nudged. */
+.qs-consent-actions button[data-consent="accept"], .qs-consent-actions button[data-consent="reject"] { background: #64d2ff; color: #0b0d12; }
+.qs-consent .qs-consent-savebtn { display: none; }
+.qs-consent.show-details .qs-consent-savebtn { display: block; }
+.qs-consent.show-details .qs-consent-more { display: none; }
+.qs-consent-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 560px) { .qs-consent { left: 8px; right: 8px; bottom: 8px; width: auto; } }
+.qs-consent-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

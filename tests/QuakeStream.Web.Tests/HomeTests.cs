@@ -20,6 +20,7 @@ public sealed class HomeTests : BunitContext
         Services.AddSingleton(_feed);
         Services.AddSingleton(Options.Create(new MapOptions()));
         Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        Services.AddSingleton(new QuakeStream.Web.Admin.AnalyticsSettings(new QuakeStream.Core.Storage.QuakeDatabase(null), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), Microsoft.Extensions.Logging.Abstractions.NullLogger<QuakeStream.Web.Admin.AnalyticsSettings>.Instance));
         _feed.Load([
             Quake("afad:1", 4.6, "Sındırgı (Balıkesir)", "Balıkesir", depth: 8, hoursAgo: 1),
             Quake("afad:2", 2.4, "Datça (Muğla)", "Muğla", depth: 15, hoursAgo: 30),

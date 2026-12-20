@@ -18,11 +18,48 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="favicon.png" />
+    @if (!IsAdmin && _analytics.SiteVerification is { } verification)
+    {
+        <meta name="google-site-verification" content="@verification" />
+    }
+    @if (!IsAdmin && _analytics.GtmId is { } gtm)
+    {
+        <meta name="qs-gtm" content="@gtm" />
+        <link rel="stylesheet" href="@Assets["css/consent.css"]" />
+    }
+    @if (!IsAdmin)
+    {
+        <script src="@Assets["js/consent.js"]"></script>
+    }
     <HeadOutlet />
 </head>
 
 <body>
     <Routes />
+    @if (!IsAdmin && _analytics.GtmId is not null)
+    {
+        var en = Lang == QuakeStream.Web.Localization.L10n.En;
+        @* data-permanent: enhanced navigation keeps the banner (and its open/closed state) between pages. *@
+        <section id="qs-consent" class="qs-consent" hidden data-permanent role="dialog" aria-modal="false" aria-labelledby="qs-consent-title">
+            <h2 id="qs-consent-title">@(en ? "Cookies" : "Çerezler")</h2>
+            <p>
+                @(en
+                    ? "We would like to use Google Analytics (via Google Tag Manager) to see how the map is used. It sets cookies and sends usage data, including to servers outside Türkiye. It stays off unless you accept."
+                    : "Haritanın nasıl kullanıldığını görmek için Google Analytics'i (Google Etiket Yöneticisi ile) kullanmak istiyoruz. Bu, çerez bırakır ve kullanım verilerini yurt dışındaki sunucular dahil Google'a gönderir. Kabul etmezseniz kapalı kalır.")
+                <a href="@QuakeStream.Web.Localization.L10n.PrivacyPath(Lang)#cerezler">@(en ? "Privacy notice" : "Aydınlatma metni")</a>
+            </p>
+            <div class="qs-consent-details">
+                <label><input type="checkbox" checked disabled /> <span><b>@(en ? "Necessary" : "Zorunlu")</b> @(en ? "Security and remembering this choice. Always on." : "Güvenlik ve bu tercihin hatırlanması. Her zaman açık.")</span></label>
+                <label><input type="checkbox" data-consent-analytics /> <span><b>@(en ? "Analytics" : "Analiz")</b> @(en ? "Google Analytics: pages viewed, device type, approximate region." : "Google Analytics: görüntülenen sayfalar, cihaz türü, yaklaşık bölge.")</span></label>
+            </div>
+            <div class="qs-consent-actions">
+                <button type="button" data-consent="reject">@(en ? "Reject" : "Reddet")</button>
+                <button type="button" data-consent="details" class="qs-consent-more">@(en ? "Settings" : "Ayarlar")</button>
+                <button type="button" data-consent="save" class="qs-consent-savebtn">@(en ? "Save choice" : "Seçimi kaydet")</button>
+                <button type="button" data-consent="accept">@(en ? "Accept" : "Kabul et")</button>
+            </div>
+        </section>
+    }
     @if (!IsAdmin)
     {
         <script src="@Assets["lib/leaflet/leaflet.js"]"></script>
@@ -32,7 +69,13 @@
 
 </html>
 
+@inject QuakeStream.Web.Admin.AnalyticsSettings Analytics
+
 @code {
+    private QuakeStream.Web.Admin.AnalyticsState _analytics = QuakeStream.Web.Admin.AnalyticsState.Empty;
+
+    protected override async Task OnInitializedAsync() => _analytics = await Analytics.LoadAsync();
+
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
     private bool IsAdmin => HttpContext?.Request.Path.StartsWithSegments("/cms") == true;

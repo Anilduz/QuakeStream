@@ -214,4 +214,66 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
         Assert.True(store.IsActive(now));
         Assert.False(store.IsActive(now.AddMinutes(6)));
     }
+
+    [Fact]
+    public async Task Gtm_is_set_from_the_panel_and_loads_only_through_consent()
+    {
+        var visitor = Client();
+        var before = await visitor.GetStringAsync("/");
+        Assert.DoesNotContain("qs-gtm", before);
+        Assert.DoesNotContain("id=\"qs-consent\"", before);
+
+        var client = await SignedInAsync();
+        var settings = _factory.Services.GetRequiredService<AnalyticsSettings>();
+        try
+        {
+            var token = await TokenAsync(client, "/cms/analitik");
+            var bad = await client.PostAsync("/cms/analitik", Form(token, "UA-123", ""));
+            Assert.Contains("GTM kimliği", await bad.Content.ReadAsStringAsync());
+            Assert.Null(settings.Current.GtmId);
+
+            token = await TokenAsync(client, "/cms/analitik");
+            var ok = await client.PostAsync("/cms/analitik", Form(token, "gtm-abc1234",
+                "<meta name=\"google-site-verification\" content=\"AbCdEf0123456789_xyz\" />"));
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+            Assert.Equal("GTM-ABC1234", settings.Current.GtmId);
+            Assert.Equal("AbCdEf0123456789_xyz", settings.Current.SiteVerification);
+
+            var html = await visitor.GetStringAsync("/");
+            Assert.Contains("<meta name=\"qs-gtm\" content=\"GTM-ABC1234\"", html);
+            Assert.Contains("<meta name=\"google-site-verification\" content=\"AbCdEf0123456789_xyz\"", html);
+            Assert.Contains("id=\"qs-consent\"", html);
+            Assert.Contains("data-consent=\"reject\"", html);
+            Assert.Contains("Çerez tercihleri", html);
+            // The tag manager script itself is never in the markup; consent.js adds it after "Accept".
+            Assert.DoesNotContain("googletagmanager.com/gtm.js", html);
+
+            var en = await visitor.GetStringAsync("/en");
+            Assert.Contains("Cookie settings", en);
+            Assert.DoesNotContain("qs-gtm", await client.GetStringAsync("/cms"));
+        }
+        finally
+        {
+            await settings.SaveAsync(AnalyticsState.Empty);
+        }
+
+        static FormUrlEncodedContent Form(string token, string gtm, string verification) => new(new Dictionary<string, string>
+        {
+            ["_handler"] = "analytics",
+            ["__RequestVerificationToken"] = token,
+            ["Input.GtmId"] = gtm,
+            ["Input.SiteVerification"] = verification,
+        });
+    }
+
+    [Fact]
+    public async Task Privacy_notice_covers_analytics()
+    {
+        var tr = await Client().GetStringAsync("/aydinlatma-metni");
+        Assert.Contains("id=\"cerezler\"", tr);
+        Assert.Contains("Google Analytics", tr);
+        Assert.Contains("açık rıza", tr);
+        var en = await Client().GetStringAsync("/en/privacy");
+        Assert.Contains("Google Analytics", en);
+    }
 }
