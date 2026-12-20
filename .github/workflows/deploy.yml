@@ -47,22 +47,48 @@ jobs:
           CERT_FP: ${{ vars.FTP_CERT_FINGERPRINT || 'E7:8C:8F:C8:79:98:3A:07:E7:DC:60:49:E7:EB:F5:EA:3F:B5:07:CC' }}
         run: |
           echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+
+          # The FTP host name resolves to several servers and the account exists on only one of them
+          # (the others answer 530 or refuse TLS). Find the IP we can log in to and use it.
+          PRE="set ftp:ssl-force true; set ssl:verify-certificate $VERIFY_CERT; set ssl:verify-certificate/$CERT_FP no; set ssl:check-hostname no; set net:max-retries 1; set net:timeout 15"
+          IPS=$( { echo "${{ vars.FTP_IP }}"; getent ahostsv4 "$FTP_HOST" | awk '{print $1}'; echo 213.238.168.71; } | awk 'NF && !seen[$0]++')
+          echo "FTP candidates: $(echo $IPS)"
+          TARGET=""
+          for round in 1 2 3; do
+            for ip in $IPS; do
+              if lftp -c "$PRE; open -u \"$FTP_USER\",\"$FTP_PASSWORD\" \"$ip\"; cd \"$REMOTE_DIR\"" 2>/dev/null; then TARGET=$ip; break 2; fi
+            done
+            sleep 10
+          done
+          [ -n "$TARGET" ] || { echo "Could not log in on any FTP address"; exit 1; }
+          echo "Using FTP address: $TARGET"
           cat > upload.lftp <<LFTP
           set ftp:ssl-force true
           set ftp:ssl-protect-data true
           set ssl:verify-certificate $VERIFY_CERT
           set ssl:verify-certificate/$CERT_FP no
-          set net:max-retries 3
+          set ssl:check-hostname no
+          set cmd:fail-exit yes
+          set net:max-retries 4
+          set net:reconnect-interval-base 8
+          set net:reconnect-interval-multiplier 2
           set net:timeout 30
-          open -u "$FTP_USER","$FTP_PASSWORD" "$FTP_HOST"
+          open -u "$FTP_USER","$FTP_PASSWORD" "$TARGET"
           cd "$REMOTE_DIR"
           put app_offline.htm
-          mirror --reverse --overwrite --parallel=4 --no-perms publish/ ./
+          mirror --reverse --overwrite --parallel=2 --no-perms publish/ ./
           rm app_offline.htm
           bye
           LFTP
-          if ! lftp -f upload.lftp; then
-            lftp -c "set ftp:ssl-force true; set ssl:verify-certificate $VERIFY_CERT; set ssl:verify-certificate/$CERT_FP no; open -u \"$FTP_USER\",\"$FTP_PASSWORD\" \"$FTP_HOST\"; cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
+          # The shared host sometimes rejects logins briefly; the upload is idempotent, so retry.
+          ok=false
+          for attempt in 1 2 3; do
+            if lftp -f upload.lftp; then ok=true; break; fi
+            echo "Upload attempt $attempt failed, retrying..."
+            sleep $((attempt * 20))
+          done
+          if [ "$ok" != true ]; then
+            lftp -c "$PRE; open -u \"$FTP_USER\",\"$FTP_PASSWORD\" \"$TARGET\"; cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
             exit 1
           fi
           rm -f upload.lftp
