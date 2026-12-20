@@ -5,6 +5,7 @@
 @using QuakeStream.Web.Services
 @inject QuakeFeed Feed
 @inject IJSRuntime JS
+@inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
 
 <PageTitle>QuakeStream · Canlı deprem haritası</PageTitle>
 
@@ -85,7 +86,9 @@
 
         _ref = DotNetObjectReference.Create(this);
         _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
-        await _module.InvokeVoidAsync("init", "map", All, _ref);
+        var tiles = MapSettings.Value;
+        await _module.InvokeVoidAsync("init", "map", All, _ref,
+            new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles });
         await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
     }
 

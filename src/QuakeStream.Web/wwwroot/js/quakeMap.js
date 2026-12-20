@@ -12,12 +12,14 @@ function popup(q) {
         `${when}<br>Derinlik / depth: ${q.depthKm.toFixed(1)} km<br><small>${q.provider}</small>`;
 }
 
-export function init(elementId, quakes, ref) {
+export function init(elementId, quakes, ref, tiles) {
     dotnetRef = ref;
     map = L.map(elementId, { zoomControl: true, preferCanvas: true }).setView([39.0, 35.2], 6);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    // Tile URL comes from server config: CARTO dark with an API key, otherwise OpenStreetMap.
+    L.tileLayer(tiles.url, {
+        attribution: tiles.attribution,
         maxZoom: 18,
+        className: tiles.darken ? 'tiles-darken' : '',
     }).addTo(map);
     // Draw oldest first so the newest markers end up on top.
     [...quakes].reverse().forEach(q => upsert(q, false, false));

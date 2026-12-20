@@ -1,0 +1,78 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Runs only once FTP secrets are set and DEPLOY_ENABLED=true (Settings > Secrets and variables > Actions).
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    env:
+      REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || '/deprem.anilduz.com' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://deprem.anilduz.com' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Publish
+        run: |
+          dotnet publish src/QuakeStream.Web/QuakeStream.Web.csproj \
+            -c Release -r win-x64 --self-contained false -o publish
+          # Server-only settings (map API key) live in appsettings.Local.json on the host and are never uploaded.
+          rm -f publish/appsettings.Local.json publish/appsettings.Development.json
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload (with app_offline)
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          VERIFY_CERT: ${{ vars.FTP_VERIFY_CERT || 'true' }}
+          # The shared host's FTPS chain is expired; trust only this exact certificate instead of disabling checks.
+          CERT_FP: ${{ vars.FTP_CERT_FINGERPRINT || 'E7:8C:8F:C8:79:98:3A:07:E7:DC:60:49:E7:EB:F5:EA:3F:B5:07:CC' }}
+        run: |
+          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+          cat > upload.lftp <<LFTP
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate $VERIFY_CERT
+          set ssl:verify-certificate/$CERT_FP no
+          set net:max-retries 3
+          set net:timeout 30
+          open -u "$FTP_USER","$FTP_PASSWORD" "$FTP_HOST"
+          cd "$REMOTE_DIR"
+          put app_offline.htm
+          mirror --reverse --overwrite --parallel=4 --no-perms publish/ ./
+          rm app_offline.htm
+          bye
+          LFTP
+          if ! lftp -f upload.lftp; then
+            lftp -c "set ftp:ssl-force true; set ssl:verify-certificate $VERIFY_CERT; set ssl:verify-certificate/$CERT_FP no; open -u \"$FTP_USER\",\"$FTP_PASSWORD\" \"$FTP_HOST\"; cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
+            exit 1
+          fi
+          rm -f upload.lftp
+
+      - name: Smoke test
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
+            echo "Attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "Site did not return 200" && exit 1
