@@ -167,7 +167,7 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
         height: 80dvh; border-right: 0; border-top: 1px solid var(--rule);
         border-radius: 12px 12px 0 0; box-shadow: var(--shadow);
-        transform: translateY(calc(100% - 214px)); transition: transform .25s ease;
+        transform: translateY(calc(100% - var(--peek))); transition: transform .25s ease;
         padding-bottom: env(safe-area-inset-bottom);
     }
     .panel.open { transform: translateY(0); }
@@ -181,7 +181,14 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
     .seismo { margin-top: 8px; }
     .seismo svg { height: 40px; }
     .panel:not(.open) .scroll, .panel:not(.open) footer { visibility: hidden; }
-    .leaflet-bottom { bottom: 214px; }
+    .leaflet-bottom { bottom: var(--peek); }
+    /* Closed sheet: only the handle and a one-line readout, so the map gets the screen. */
+    .shell { --peek: calc(96px + env(safe-area-inset-bottom)); }
+    .panel:not(.open) header, .panel:not(.open) .seismo { display: none; }
+    .panel:not(.open) .sheet-handle { min-height: 30px; padding-top: 6px; gap: 4px; }
+    .panel:not(.open) .readout { padding: 4px 18px 8px; }
+    .panel:not(.open) .readout b { font-size: 1.25rem; }
+    .panel:not(.open) .readout small { margin-top: 2px; font-size: .7rem; }
     .list li { padding-top: 11px; padding-bottom: 11px; }
 }
 
