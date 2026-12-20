@@ -1,5 +1,6 @@
 /* Public site. Tokens live in css/theme.css (light and dark). */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 15px; -webkit-font-smoothing: antialiased; }
 a { color: var(--trace); }
 :focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
@@ -210,4 +211,18 @@ body:has(.page) { height: auto; }
 .province-table .num { text-align: right; width: 7rem; }
 .province-table tr.quiet { color: var(--ink-3); }
 .province-table tr.quiet a { color: var(--ink-2); }
+.lang.bell { padding: 0; width: 32px; }
+.push-form { margin: 22px 0 8px; padding: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; gap: 14px; max-width: 560px; }
+.push-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.push-form legend, .push-form .field > span { font-size: .82rem; color: var(--ink-2); margin-bottom: 4px; }
+.push-form .field { display: grid; gap: 2px; max-width: 260px; }
+.push-form select { font: inherit; padding: 6px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); }
+.push-form label input[type=radio], .push-form label input[type=checkbox] { accent-color: var(--ink); margin-right: 6px; }
+.push-consent { display: flex; gap: 2px; align-items: flex-start; font-size: .9rem; line-height: 1.5; color: var(--ink-2); }
+.push-consent input { margin-top: 4px; flex: none; }
+.push-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.push-status:empty { display: none; }
+.push-status.error { color: var(--signal); }
+.push-how { padding-left: 1.1rem; color: var(--ink); }
+.push-how li { margin: 4px 0; }
 .disclaimer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .84rem; color: var(--ink-2); }

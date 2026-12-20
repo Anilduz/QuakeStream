@@ -5,6 +5,7 @@ using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
+using QuakeStream.Web.Services.Push;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -55,12 +56,18 @@ builder.Services.AddSingleton<AnalyticsSettings>();
 builder.Services.AddSingleton<TrafficGuard>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrafficCircuitHandler>();
 builder.Services.AddOutputCache(o => o.AddPolicy(LitePageCachePolicy.Name, new LitePageCachePolicy()));
+// Web Push: alerts reach subscribers even when the site is closed (only with their explicit consent).
+builder.Services.AddSingleton<PushStore>();
+builder.Services.AddSingleton<PushDispatcher>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PushDispatcher>());
+builder.Services.AddHttpClient(PushDispatcher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
+await app.Services.GetRequiredService<PushStore>().LoadAsync();
 
 if (localSettingsError is not null)
 {
@@ -119,6 +126,7 @@ if (standalone)
     app.MapQuakeApi();
 }
 
+app.MapPushEndpoints();
 app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 

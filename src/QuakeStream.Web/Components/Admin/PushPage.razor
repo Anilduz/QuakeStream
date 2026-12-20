@@ -1,0 +1,74 @@
+@page "/cms/bildirimler"
+@attribute [Authorize]
+@using System.Globalization
+@using QuakeStream.Web.Services.Push
+@inject PushStore Store
+
+<PageTitle>Bildirimler · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Deprem bildirimleri (Web Push)</h1>
+        <p class="adm-muted">Ziyaretçiler <a href="/bildirimler" target="_blank" rel="noopener">bildirimler sayfasından</a> açık rızayla abone olur;
+            ayarlarına uyan yeni bir deprem geldiğinde site kapalıyken de bildirim alırlar. Abonelikte ad, e-posta, konum ya da IP tutulmaz.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(Store.Settings.Enabled && Store.Keys is not null ? "ok" : "warn")">@(Store.Settings.Enabled && Store.Keys is not null ? "● Açık" : "● Kapalı")</span>
+</div>
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Abone</span><b>@_stats.Subscribers</b><small>toplam</small></div>
+    <div class="adm-stat"><span>Türkiye</span><b>@_stats.Turkey</b><small>tüm Türkiye</small></div>
+    <div class="adm-stat"><span>Tek il</span><b>@_stats.Province</b><small>il seçenler</small></div>
+    <div class="adm-stat"><span>Dünya</span><b>@_stats.World</b><small>büyük depremler</small></div>
+    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture) : "uygulama açıldığından beri")</small></div>
+    <div class="adm-stat"><span>Başarısız</span><b>@_stats.Failed</b><small>@(_stats.LastError ?? "hata yok")</small></div>
+</section>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="push" OnValidSubmit="SaveAsync" class="adm-form">
+        @if (_message is not null)
+        {
+            <p class="adm-alert adm-alert-ok" role="status">@_message</p>
+        }
+        @if (!Store.IsAvailable || Store.Keys is null)
+        {
+            <p class="adm-alert adm-alert-warn">Veritabanı kullanılamadığı için bildirimler çalışmıyor. App_Data klasörünün yazılabilir olduğunu kontrol edin.</p>
+        }
+        <label class="adm-switch">
+            <InputCheckbox @bind-Value="Input.Enabled" />
+            <span class="adm-switch-track" aria-hidden="true"></span>
+            <span><b>Bildirim gönder</b><small>Kapatınca yeni abonelik alınmaz ve bildirim gönderilmez; mevcut aboneler silinmez.</small></span>
+        </label>
+        <p class="adm-muted adm-note">Aynı depremi AFAD, Kandilli ve USGS ayrı ayrı bildirse de aboneye tek bildirim gider. 20 dakikadan eski depremler bildirilmez.
+            Bildirim hizmeti "abonelik yok" derse kayıt kendiliğinden silinir.</p>
+        <div class="adm-actionbar">
+            <span class="adm-muted">Kaydedince hemen geçerli olur.</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    public sealed class PushInput
+    {
+        public bool Enabled { get; set; }
+    }
+
+    [SupplyParameterFromForm] public PushInput? Input { get; set; }
+
+    private PushStats _stats = new(0, 0, 0, 0, 0, 0, null, null);
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new PushInput { Enabled = Store.Settings.Enabled };
+        _stats = await Store.StatsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        await Store.SaveSettingsAsync(new PushSettings(Input!.Enabled));
+        _message = Input.Enabled ? "Kaydedildi. Bildirimler açık." : "Kaydedildi. Bildirimler kapalı.";
+    }
+}

@@ -29,6 +29,9 @@
                 <div class="header-tools">
                     <a class="lang" href="@(_lang == L10n.En ? "/" : "/en")" hreflang="@(_lang == L10n.En ? "tr" : "en")" data-enhance-nav="false"
                        lang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                    <a class="lang bell" href="@(_lang == L10n.En ? "/en/notifications" : "/bildirimler")" title="@T("push.link")" aria-label="@T("push.link")" data-enhance-nav="false">
+                        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-5 5v3.2L3.6 13.5h12.8L15 10.7V7.5a5 5 0 0 0-5-5Z M8 15.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                    </a>
                     <ThemeToggle Lang="@_lang" />
                 </div>
             </div>
@@ -254,6 +257,7 @@
                         {
                             <p class="note" role="status">@_notifyMessage</p>
                         }
+                        <p class="note"><a href="@(_lang == L10n.En ? "/en/notifications" : "/bildirimler")" data-enhance-nav="false">@T("push.link")</a></p>
                     </div>
                 }
             </details>
@@ -285,7 +289,7 @@
 
         <footer>
             @T("footer.data")<br />
-            <a href="@Provinces.IndexPath(_lang)">@T("provs.link")</a> · <a href="@L10n.PrivacyPath(_lang)">@T("privacy")</a> · <a href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")">RSS</a> ·
+            <a href="@Provinces.IndexPath(_lang)">@T("provs.link")</a> · <a href="@(_lang == L10n.En ? "/en/notifications" : "/bildirimler")">@T("push.short")</a> · <a href="@L10n.PrivacyPath(_lang)">@T("privacy")</a> · <a href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")">RSS</a> ·
             <a href="/openapi/v1.json">API</a> · <a href="https://github.com/Anilduz/QuakeStream" rel="noopener">GitHub</a>
             @if (Analytics.Current.GtmId is not null)
             {

@@ -1,0 +1,119 @@
+@page "/bildirimler"
+@page "/en/notifications"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Push
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* Static page; js/push.js does the subscribing. Nothing is stored until the visitor ticks the consent box and presses the button. *@
+
+<PageTitle>@T("push.title")</PageTitle>
+<HeadContent>
+    <meta name="description" content="@T("push.description")" />
+    <link rel="canonical" href="@(_baseUrl + Path(_lang))" />
+    <link rel="alternate" hreflang="tr" href="@(_baseUrl + Path(L10n.Tr))" />
+    <link rel="alternate" hreflang="en" href="@(_baseUrl + Path(L10n.En))" />
+    <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Path(L10n.Tr))" />
+    <meta property="og:title" content="@T("push.title")" />
+    <meta property="og:description" content="@T("push.description")" />
+    <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+</HeadContent>
+
+<main class="page push-page">
+    <nav class="crumbs" aria-label="breadcrumb">
+        <a href="@L10n.HomePath(_lang)">@T("back")</a>
+        <span class="header-tools">
+            <a class="lang" href="@Path(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            <ThemeToggle Lang="@_lang" />
+        </span>
+    </nav>
+
+    <h1>@T("push.h1")</h1>
+    <p class="lead">@T("push.lead")</p>
+
+    <form id="push-form" class="push-form" data-lang="@_lang" novalidate>
+        <p class="note push-ios" hidden>@T("push.ios")</p>
+
+        <fieldset>
+            <legend>@T("push.region")</legend>
+            <label><input type="radio" name="region" value="@PushRegion.Turkey" checked /> @T("push.region.tr")</label>
+            <label><input type="radio" name="region" value="@PushRegion.Province" /> @T("push.region.province")</label>
+            <label><input type="radio" name="region" value="@PushRegion.World" /> @T("push.region.world")</label>
+        </fieldset>
+
+        <label class="field push-province" hidden>
+            <span>@T("push.province")</span>
+            <select name="province">
+                @foreach (var p in Provinces.All)
+                {
+                    <option value="@p.Slug">@p.Name</option>
+                }
+            </select>
+        </label>
+
+        <label class="field">
+            <span>@T("push.min")</span>
+            <select name="min" data-tr="@Join(PushEndpoints.TurkeyThresholds)" data-world="@Join(PushEndpoints.WorldThresholds)">
+                @foreach (var m in PushEndpoints.TurkeyThresholds)
+                {
+                    <option value="@F(m)" selected="@(m == 4.0)">M@(F(m))+</option>
+                }
+            </select>
+        </label>
+
+        <label class="consent push-consent">
+            <input type="checkbox" name="consent" />
+            <span>@((MarkupString)L10n.T(_lang, "push.consent", $"<a href=\"{L10n.PrivacyPath(_lang)}#bildirim\" target=\"_blank\" rel=\"noopener\">{T("push.consent.link")}</a>"))</span>
+        </label>
+
+        <div class="push-actions">
+            <button type="submit" class="btn" data-action="on" disabled>@T("push.on")</button>
+            <button type="submit" class="btn" data-action="save" hidden>@T("push.save")</button>
+            <button type="button" class="btn ghost" data-action="test" hidden>@T("push.test")</button>
+            <button type="button" class="btn ghost" data-action="off" hidden>@T("push.off")</button>
+        </div>
+        <p class="note push-status" role="status" aria-live="polite"></p>
+    </form>
+
+    <section>
+        <h2>@T("push.how")</h2>
+        <ul class="push-how">
+            <li>@T("push.how1")</li>
+            <li>@T("push.how2")</li>
+            <li>@T("push.how3")</li>
+        </ul>
+    </section>
+
+    @((MarkupString)("<script type=\"application/json\" id=\"push-text\">" + Messages() + "</script>"))
+    <script type="module" src="js/push.js"></script>
+</main>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private string _baseUrl = "";
+
+    private string T(string key) => L10n.T(_lang, key);
+
+    public static string Path(string lang) => lang == L10n.En ? "/en/notifications" : "/bildirimler";
+
+    private static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static string Join(double[] values) => string.Join(",", values.Select(F));
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+    }
+
+    private string Messages() => JsonSerializer.Serialize(
+        new[] { "unsupported", "denied", "consent", "on", "saved", "off", "test", "wait", "error", "unavailable" }
+            .ToDictionary(k => k, k => T("push.msg." + k))).Replace("</", "<\\/");
+}
