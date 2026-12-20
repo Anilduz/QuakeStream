@@ -95,7 +95,11 @@ jobs:
           mkdir -p backup
           { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
           lftp -f backup.lftp
-          [ -n "$(ls -A backup)" ] || { echo "Backup is empty"; exit 1; }
+          # Never replace the server backup with an incomplete copy: the files the app needs to start must be there.
+          for f in web.config QuakeStream.Web.dll QuakeStream.Web.exe QuakeStream.Web.deps.json QuakeStream.Web.runtimeconfig.json; do
+            [ -s "backup/$f" ] || { echo "::error::Backup is missing $f; not deploying without a usable rollback point."; exit 1; }
+          done
+          echo "Backup: $(find backup -type f | wc -l) files, $(du -sh backup | cut -f1)"
           # Keep a server-side copy too, so a later run (or a person) can restore it even without this runner.
           { cat lftp.rc; echo "mkdir -p -f \"$BACKUP_DIR\""; echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms backup/ \"$BACKUP_DIR\""; echo bye; } > backup-push.lftp
           lftp -f backup-push.lftp
@@ -118,6 +122,8 @@ jobs:
           { cat lftp.rc
             echo "cd \"$REMOTE_DIR\""
             echo "put app_offline.htm"
+            # Give IIS time to stop the app and release its DLLs before they are replaced.
+            echo "!sleep 15"
             echo "mirror --reverse --overwrite --parallel=2 --no-perms publish/ ./"
             echo "rm app_offline.htm"
             echo bye; } > upload.lftp
@@ -149,11 +155,19 @@ jobs:
           rm -rf restore && mkdir restore
           { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore/"; echo bye; } > fetch.lftp
           lftp -f fetch.lftp
-          [ -n "$(ls -A restore)" ] || { echo "::error::No backup found on the server; cannot roll back."; exit 1; }
+          [ -s restore/QuakeStream.Web.dll ] && [ -s restore/web.config ] || { echo "::error::Server backup is missing or incomplete; cannot roll back."; exit 1; }
           { cat lftp.rc
             echo "cd \"$REMOTE_DIR\""
             echo "put app_offline.htm"
-            echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
+            # Give IIS time to stop the app and release its DLLs before they are replaced.
+            echo "!sleep 15"
+            # Strict pass: every file of the backup must be written back.
+            echo "mirror --reverse --overwrite --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
+            # Best effort: remove files the failed release added. A file that is still locked is left in place;
+            # the restored deps.json decides what the app loads, so leftovers are harmless.
+            echo "set cmd:fail-exit no"
+            echo "mirror --reverse --delete --only-missing --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
+            echo "set cmd:fail-exit yes"
             echo "rm app_offline.htm"
             echo bye; } > rollback.lftp
           ok=false
@@ -162,8 +176,8 @@ jobs:
             sleep $((attempt * 20))
           done
           if [ "$ok" != true ]; then
-            lftp -c "$(cat lftp.rc); cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
-            echo "::error::Rollback upload failed." && exit 1
+            # Leave the maintenance page up: visitors see "updating" instead of an error page.
+            echo "::error::Rollback upload failed; the maintenance page stays up." && exit 1
           fi
           for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
