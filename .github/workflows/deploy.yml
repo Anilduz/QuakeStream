@@ -16,7 +16,15 @@ jobs:
     if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     env:
       REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || '/deprem.anilduz.com' }}
+      # Copy of the last working release, kept on the server outside the web root.
+      BACKUP_DIR: ${{ vars.FTP_BACKUP_DIR || '/_backup/deprem.anilduz.com' }}
       SITE_URL: ${{ vars.SITE_URL || 'https://deprem.anilduz.com' }}
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+      FTP_USER: ${{ secrets.FTP_USER }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      VERIFY_CERT: ${{ vars.FTP_VERIFY_CERT || 'true' }}
+      # The shared host's FTPS chain is expired; trust only this exact certificate instead of disabling checks.
+      CERT_FP: ${{ vars.FTP_CERT_FINGERPRINT || 'E7:8C:8F:C8:79:98:3A:07:E7:DC:60:49:E7:EB:F5:EA:3F:B5:07:CC' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -37,17 +45,9 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-      - name: Upload (with app_offline)
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          VERIFY_CERT: ${{ vars.FTP_VERIFY_CERT || 'true' }}
-          # The shared host's FTPS chain is expired; trust only this exact certificate instead of disabling checks.
-          CERT_FP: ${{ vars.FTP_CERT_FINGERPRINT || 'E7:8C:8F:C8:79:98:3A:07:E7:DC:60:49:E7:EB:F5:EA:3F:B5:07:CC' }}
+      - name: Find FTP server
+        id: ftp
         run: |
-          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
-
           # The FTP host name resolves to several servers and the account exists on only one of them
           # (the others answer 530 or refuse TLS). Find the IP we can log in to and use it.
           PRE="set ftp:ssl-force true; set ssl:verify-certificate $VERIFY_CERT; set ssl:verify-certificate/$CERT_FP no; set ssl:check-hostname no; set net:max-retries 1; set net:timeout 15"
@@ -62,7 +62,9 @@ jobs:
           done
           [ -n "$TARGET" ] || { echo "Could not log in on any FTP address"; exit 1; }
           echo "Using FTP address: $TARGET"
-          cat > upload.lftp <<LFTP
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          # Shared lftp settings for the following steps.
+          cat > lftp.rc <<LFTP
           set ftp:ssl-force true
           set ftp:ssl-protect-data true
           set ssl:verify-certificate $VERIFY_CERT
@@ -74,26 +76,58 @@ jobs:
           set net:reconnect-interval-multiplier 2
           set net:timeout 30
           open -u "$FTP_USER","$FTP_PASSWORD" "$TARGET"
-          cd "$REMOTE_DIR"
-          put app_offline.htm
-          mirror --reverse --overwrite --parallel=2 --no-perms publish/ ./
-          rm app_offline.htm
-          bye
           LFTP
+
+      - name: Back up live release
+        id: backup
+        run: |
+          # appsettings.Local.json (map key) is server-only: never copied out, never touched on restore.
+          # Take the backup only while the live site is healthy, so we never overwrite the last
+          # good backup with a broken release.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/" || true)
+          echo "Live site before deploy: HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "Live site is not healthy; keeping the existing server backup as the rollback point."
+            exit 0
+          fi
+          mkdir -p backup
+          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
+          lftp -f backup.lftp
+          [ -n "$(ls -A backup)" ] || { echo "Backup is empty"; exit 1; }
+          # Keep a server-side copy too, so a later run (or a person) can restore it even without this runner.
+          { cat lftp.rc; echo "mkdir -p -f \"$BACKUP_DIR\""; echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms backup/ \"$BACKUP_DIR\""; echo bye; } > backup-push.lftp
+          lftp -f backup-push.lftp
+          echo "fresh=true" >> "$GITHUB_OUTPUT"
+
+      - name: Keep backup as artifact
+        if: steps.backup.outputs.fresh == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-backup-${{ github.run_number }}
+          path: backup/
+          retention-days: 30
+          include-hidden-files: true
+
+      - name: Upload (with app_offline)
+        id: upload
+        run: |
+          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+          { cat lftp.rc
+            echo "cd \"$REMOTE_DIR\""
+            echo "put app_offline.htm"
+            echo "mirror --reverse --overwrite --parallel=2 --no-perms publish/ ./"
+            echo "rm app_offline.htm"
+            echo bye; } > upload.lftp
           # The shared host sometimes rejects logins briefly; the upload is idempotent, so retry.
-          ok=false
           for attempt in 1 2 3; do
-            if lftp -f upload.lftp; then ok=true; break; fi
+            if lftp -f upload.lftp; then exit 0; fi
             echo "Upload attempt $attempt failed, retrying..."
             sleep $((attempt * 20))
           done
-          if [ "$ok" != true ]; then
-            lftp -c "$PRE; open -u \"$FTP_USER\",\"$FTP_PASSWORD\" \"$TARGET\"; cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
-            exit 1
-          fi
-          rm -f upload.lftp
+          exit 1
 
       - name: Smoke test
+        id: smoke
         run: |
           for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
@@ -102,3 +136,39 @@ jobs:
             sleep 10
           done
           echo "Site did not return 200" && exit 1
+
+      - name: Roll back to last working release
+        if: failure() && steps.ftp.outcome == 'success' && (steps.upload.outcome == 'failure' || steps.smoke.outcome == 'failure')
+        run: |
+          # Restore the server-side backup (the last release that answered 200) as an exact copy.
+          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+          rm -rf restore && mkdir restore
+          { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore/"; echo bye; } > fetch.lftp
+          lftp -f fetch.lftp
+          [ -n "$(ls -A restore)" ] || { echo "::error::No backup found on the server; cannot roll back."; exit 1; }
+          { cat lftp.rc
+            echo "cd \"$REMOTE_DIR\""
+            echo "put app_offline.htm"
+            echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json restore/ ./"
+            echo "rm app_offline.htm"
+            echo bye; } > rollback.lftp
+          ok=false
+          for attempt in 1 2 3; do
+            if lftp -f rollback.lftp; then ok=true; break; fi
+            sleep $((attempt * 20))
+          done
+          if [ "$ok" != true ]; then
+            lftp -c "$(cat lftp.rc); cd \"$REMOTE_DIR\"; rm app_offline.htm" || true
+            echo "::error::Rollback upload failed." && exit 1
+          fi
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
+            echo "After rollback, attempt $i: HTTP $code"
+            [ "$code" = "200" ] && { echo "::warning::Deploy failed and the previous release was restored."; exit 0; }
+            sleep 10
+          done
+          echo "::error::Site still not healthy after rollback." && exit 1
+
+      - name: Clean up
+        if: always()
+        run: rm -f lftp.rc *.lftp
