@@ -46,6 +46,9 @@ builder.Services.TryAddSingleton(new QuakeDatabase(null));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(new LocalSettingsProblem(localSettingsError));
 builder.Services.AddSingleton<LogStore>();
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<StorageUsage>();
+builder.Services.AddSingleton<MaintenanceStore>();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
@@ -79,6 +82,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseHttpsRedirection();
+
+// Visitors get a 503 page while maintenance is on; /cms, /healthz and static files stay available.
+app.UseMaintenanceMode();
 if (standalone)
 {
     app.UseQuakePublicApi();
@@ -86,6 +92,11 @@ if (standalone)
 
 app.UseAntiforgery();
 app.MapStaticAssets();
+app.MapGet("/cms/bakim/onizleme", async (MaintenanceStore store, string? lang) =>
+        Results.Content(MaintenanceMiddleware.Page(await store.LoadAsync(), lang == "en"), "text/html; charset=utf-8"))
+    .RequireAuthorization()
+    .ExcludeFromDescription();
+
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

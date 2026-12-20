@@ -28,6 +28,9 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
     private readonly ConcurrentDictionary<string, (int Failures, DateTimeOffset Until)> _failures = new(StringComparer.OrdinalIgnoreCase);
     private bool _initialized;
 
+    /// <summary>Why the account from configuration was not created, shown on the sign-in page.</summary>
+    public string? SeedProblem { get; private set; }
+
     public bool IsAvailable => database.ConnectionString is not null;
 
     public enum LoginResult { Ok, Invalid, LockedOut, Unavailable }
@@ -65,6 +68,7 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
             if (o.Password.Length < MinPasswordLength)
             {
                 LogSeedPasswordTooShort(MinPasswordLength);
+                SeedProblem = $"appsettings.Local.json içindeki şifre en az {MinPasswordLength} karakter olmalı; hesap oluşturulmadı.";
             }
             else
             {

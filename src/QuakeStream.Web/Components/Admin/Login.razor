@@ -21,7 +21,7 @@ else if (!Accounts.IsAvailable)
 }
 else if (!_hasAdmin)
 {
-    @if (LocalSettingsProblem.Message is { } problem)
+    @if ((LocalSettingsProblem.Message ?? Accounts.SeedProblem) is { } problem)
     {
         <p class="adm-alert adm-alert-error" role="alert">@problem</p>
     }

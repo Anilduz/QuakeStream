@@ -146,4 +146,72 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
     {
         Assert.Contains("Disallow: /cms", await Client().GetStringAsync("/robots.txt"));
     }
+
+    [Fact]
+    public async Task Dashboard_shows_storage_usage()
+    {
+        var client = await SignedInAsync();
+        var html = await client.GetStringAsync("/cms");
+        Assert.Contains("Depolama ve kullanım", html);
+        Assert.Contains("Toplam kullanılan", html);
+        Assert.Contains("Yönetici hesapları", html);
+    }
+
+    [Fact]
+    public async Task Maintenance_mode_blocks_visitors_but_not_the_panel()
+    {
+        var client = await SignedInAsync();
+        var store = _factory.Services.GetRequiredService<MaintenanceStore>();
+        try
+        {
+            var token = await TokenAsync(client, "/cms/bakim");
+            var save = await client.PostAsync("/cms/bakim", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["_handler"] = "maintenance",
+                ["__RequestVerificationToken"] = token,
+                ["Input.Enabled"] = "true",
+                ["Input.MessageTr"] = "Kısa bir bakım yapıyoruz.",
+                ["Input.MessageEn"] = "Short maintenance.",
+                ["Input.UntilLocal"] = "",
+            }));
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+            Assert.True(store.Current.Enabled);
+
+            var visitor = Client();
+            var home = await visitor.GetAsync("/");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, home.StatusCode);
+            Assert.NotNull(home.Headers.RetryAfter);
+            Assert.Contains("Kısa bir bakım yapıyoruz.", await home.Content.ReadAsStringAsync());
+
+            var en = await visitor.GetAsync("/en");
+            Assert.Contains("Short maintenance.", await en.Content.ReadAsStringAsync());
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await visitor.GetAsync("/api/quakes")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync("/healthz")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync("/cms/giris")).StatusCode);
+            Assert.Contains("bakım modunda", await client.GetStringAsync("/cms"));
+
+            // A reload (new process) reads the switch back from SQLite.
+            var reloaded = new MaintenanceStore(_factory.Services.GetRequiredService<QuakeStream.Core.Storage.QuakeDatabase>(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<MaintenanceStore>.Instance);
+            Assert.True((await reloaded.LoadAsync()).Enabled);
+        }
+        finally
+        {
+            await store.SaveAsync(MaintenanceState.Off);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Client().GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public void Maintenance_ends_by_itself_at_the_end_time()
+    {
+        var store = new MaintenanceStore(new QuakeStream.Core.Storage.QuakeDatabase(null),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<MaintenanceStore>.Instance);
+        var now = DateTimeOffset.UtcNow;
+        store.SaveAsync(MaintenanceState.Off with { Enabled = true, Until = now.AddMinutes(5) }).GetAwaiter().GetResult();
+        Assert.True(store.IsActive(now));
+        Assert.False(store.IsActive(now.AddMinutes(6)));
+    }
 }
