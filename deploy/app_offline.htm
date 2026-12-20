@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="15">
+<meta name="theme-color" content="#0b0d12">
+<title>Birazdan buradayız · QuakeStream</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEQ0lEQVR4XsVWTWxMURQ+XgaqagiFRkwjQcRCoxIrdKkJDFY0RRdUbEotREOMaFiAsWtZgEAkpEGiK6YsqZBIRRFGiqCio+0U8Jzv5n7JzctkzDTwJSd59+fdc853fu4d4vu+/E+E5B9hYGCgVAcnVXpU4gUFBQnMe39JWVQlprLFmY6rLFJZrnKTawjBn1a+XgcnnKkalTEqRzBo2vNeNu0uxmdKpdT7kxSrtFD53UQ/l2BQDINLxz7K7Wu98qh9AMOwSjSUR/wgFZIZZZZaSff+lNOHP0j3628yr6JQLO2S7Pwql49/FKDtWp/MKi+QbAZAKWjbYj2ISA64pd7By+4332XlhrECUHlj7WshwAANz2gAEsTSFqZXyc4v5qB+/SZcBTg03cc1kYVLiwRoPZ+CUe6aMdAiEgp6bbN1HS29fv6TtLf1Sz6YNXeE+bfRshEEnRpZ5LEKhAYkEDMsIltdxSNHeRKZMcz1ml4NCvvOTjHnhRzlcSrfq/F6+eSrAOWLCqVy9WgmDcFYGnof3fss+YLOeFY5srvOVQ6Ptx6YKPUHJ8r4kqFy5tAHJBLFjIGdzSXYh/2Db8W2RWq8U1DOg2GlUdR6ISVBwGvMgyE0FuxvqOrKOUcs2jzrfeS9JgvrtLp+HJTDU6MkG5AnYK14csj8lwPccN73bJ3Lrau9AozXgxavDjO2nDM0n70zjSLHb5TK1OkmjmAN+/Gf2fsbsEEBCY/dja2zUpUjF1C/VL4fGTtzuFFCuaue71LaqRBMgUX8/xv6mYApvRFb8HeEXpCeDqeprNo4Vvr1u2FNF+d4kCxcUmSoZ623qxM4PBvAkpt3HpuCWx6ocQJKEJ4cah5dEg5k8570g944DTDU/W2gTGtjEzjEg+QFDSBtQmOKS0ICMDfQ14N1Tk/RIwj8RzaDqNVSRbgUD1R5jPOeayG7Gw/nHV6oa6hz1DxoxGHIDYRqrZZetRWEC70kk3JSz6ojJJ1OJ1T8xs3P/RWzH/oN1U99jA9vT2JspC7a6SeffcK8ke63fWa9an6H33rxLef8M/FX2E9x1yE9KmW4e1wZopO4eo/gLm/WCwjY2TRZwzJcdlR1McNZkmCKFZMV6BGbNOYsOZS7Un9fCCcELcx2KOC7Dag/OAkHufd4VuU0EpTvPzeFMQd6qDwIz2bjKRX0dCpie0WzwesGB2dVukAdQLc8emWqzNNcwR2CZmUxxrw1guCr2C7CkDBDwcSs3maSixWCt17GauAbAUmIhsT/LFag60kQrAJd7LEtOQVloBBA84ExdcteGo+Sj78I4VZJk92jtyH2oGKgnLGvofJMCL6IorZFhuFtc+wdL6Sckq5yTdj1OqkSZexzMYBGlFkj5pB2UNrR/lmbzA8h2IRKNcvLKwqZcMQelbhlVvIxIPgyhkQkNyRhOIRtFhisAQSfa5QgoAgUJ4JU52XA/8QvRgye1rf4g4QAAAAASUVORK5CYII=">
+<!-- Shown by IIS on its own while a release is uploaded: the site's CSS and JS are not available, so everything is inline. -->
+<style>
+  :root { --bg: #0b0d12; --panel: #12151c; --line: #232836; --text: #e6e8ee; --muted: #8a91a3; --accent: #64d2ff; --warm: #ff9500; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(circle at 50% 40%, #142030 0, var(--bg) 60%); color: var(--text);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .card { width: 100%; max-width: 420px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 36px 28px 28px; }
+  .pulse { position: relative; width: 96px; height: 96px; margin: 0 auto 24px; }
+  .pulse span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: ring 2.4s ease-out infinite; }
+  .pulse span:nth-child(2) { animation-delay: .8s; }
+  .pulse span:nth-child(3) { animation-delay: 1.6s; }
+  .pulse i { position: absolute; inset: 38px; border-radius: 50%; background: var(--warm); box-shadow: 0 0 18px var(--warm); }
+  @keyframes ring { 0% { transform: scale(.3); opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
+  h1 { font-size: 1.35rem; margin: 0 0 10px; letter-spacing: .01em; }
+  p { margin: 0 0 8px; color: var(--muted); line-height: 1.5; font-size: .95rem; }
+  .bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 22px 0 18px; }
+  .bar b { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: 4px; animation: slide 1.6s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  button { font: inherit; color: var(--bg); background: var(--accent); border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+  small { display: block; margin-top: 16px; color: var(--muted); font-size: .75rem; }
+  @media (prefers-reduced-motion: reduce) { .pulse span, .bar b { animation: none; opacity: .5; } }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="pulse" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+    <h1>Deprem haritası güncelleniyor</h1>
+    <p>Yeni bir sürüm yükleniyor. Harita birkaç saniye içinde geri dönecek.</p>
+    <p>Sayfa kendini yenileyecek, bir şey yapmana gerek yok.</p>
+    <div class="bar" aria-hidden="true"><b></b></div>
+    <button type="button" onclick="location.reload()">Şimdi yenile</button>
+    <small>Acil durumlarda resmi bilgi için AFAD'ı takip edin.</small>
+  </main>
+</body>
+</html>
