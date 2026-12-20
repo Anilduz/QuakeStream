@@ -70,7 +70,7 @@
                 <div><dt>@T("detail.coords")</dt><dd>@F(q.Latitude), @F(q.Longitude)</dd></div>
                 @if (QuakeText.ProvinceOf(q) is { } province && q.Country is null or "TR")
                 {
-                    <div><dt>@T("detail.province")</dt><dd>@province</dd></div>
+                    <div><dt>@T("detail.province")</dt><dd>@if (Provinces.Find(province) is { } pp) { <a href="@Provinces.PagePath(pp, _lang)">@pp.Name</a> } else { @province }</dd></div>
                 }
                 <div><dt>@T("detail.country")</dt><dd>@(q.Country is null ? "–" : Countries.Name(q.Country, _lang))</dd></div>
                 <div><dt>@T("detail.source")</dt><dd>@q.Provider</dd></div>

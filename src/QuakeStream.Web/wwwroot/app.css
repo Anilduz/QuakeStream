@@ -199,4 +199,15 @@ body:has(.page) { height: auto; }
 .share-bar .copied { font-size: .84rem; color: var(--ok); }
 .page .list a { display: contents; color: inherit; text-decoration: none; }
 .page .list li { padding-left: 12px; }
+.crumb-sep { color: var(--ink-3); margin: 0 4px; }
+.province-page .chart { margin: 8px 0 16px; }
+.chart-narrow { display: none; }
+@media (max-width: 600px) { .chart-wide { display: none; } .chart-narrow { display: block; } }
+.province-table { width: 100%; border-collapse: collapse; margin-top: 18px; font-variant-numeric: tabular-nums; }
+.province-table th, .province-table td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
+.province-table thead th { font-size: .78rem; color: var(--ink-2); border-bottom-color: var(--rule-strong); }
+.province-table tbody th { font-weight: 500; }
+.province-table .num { text-align: right; width: 7rem; }
+.province-table tr.quiet { color: var(--ink-3); }
+.province-table tr.quiet a { color: var(--ink-2); }
 .disclaimer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .84rem; color: var(--ink-2); }

@@ -117,4 +117,41 @@ public sealed class SiteTests : IClassFixture<SiteTests.Factory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Contains("Sayfa bulunamadı", await response.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task Province_pages_list_local_events_and_are_in_the_sitemap()
+    {
+        Seed(Quake("afad:9001", 4.2), Quake("afad:9002", 3.4));
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var html = await client.GetStringAsync("/il/balikesir");
+        Assert.Contains("<h1>Balıkesir depremleri</h1>", html);
+        Assert.Contains("<link rel=\"canonical\" href=\"https://deprem.example.org/il/balikesir\"", html);
+        Assert.Contains("hreflang=\"en\" href=\"https://deprem.example.org/en/province/balikesir\"", html);
+        Assert.Contains("/deprem/afad/9001", html);
+        Assert.DoesNotContain("noindex", html);
+
+        var en = await client.GetStringAsync("/en/province/balikesir");
+        Assert.Contains("Earthquakes in Balıkesir", en);
+
+        var quiet = await client.GetStringAsync("/il/kilis");
+        Assert.Contains("noindex", quiet);
+
+        var redirect = await client.GetAsync("/il/BALIKESIR");
+        Assert.Equal("/il/balikesir", redirect.Headers.Location?.AbsolutePath);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/il/atlantis")).StatusCode);
+
+        var index = await client.GetStringAsync("/iller");
+        Assert.Equal(81, System.Text.RegularExpressions.Regex.Matches(index, "href=\"/il/").Count);
+        Assert.Contains("href=\"/il/sanliurfa\"", index);
+
+        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        Assert.Contains("https://deprem.example.org/il/balikesir", sitemap);
+        Assert.Contains("https://deprem.example.org/iller", sitemap);
+        Assert.DoesNotContain("/il/kilis", sitemap);
+
+        var detail = await client.GetStringAsync("/deprem/afad/9001");
+        Assert.Contains("href=\"/il/balikesir\"", detail);
+    }
 }
