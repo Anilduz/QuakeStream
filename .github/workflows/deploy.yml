@@ -93,6 +93,13 @@ jobs:
             exit 0
           fi
           mkdir -p backup
+          # Files the running app has loaded are locked and cannot be downloaded (FTP skips them quietly),
+          # so take the app offline first. The upload step below removes app_offline.htm again.
+          cp deploy/app_offline.htm app_offline.htm
+          { cat lftp.rc; echo "cd \"$REMOTE_DIR\""; echo "put app_offline.htm"; echo bye; } > offline.lftp
+          lftp -f offline.lftp
+          echo "offline=true" >> "$GITHUB_OUTPUT"
+          sleep 15
           { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
           lftp -f backup.lftp
           # Never replace the server backup with an incomplete copy: the files the app needs to start must be there.
@@ -104,6 +111,12 @@ jobs:
           { cat lftp.rc; echo "mkdir -p -f \"$BACKUP_DIR\""; echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms backup/ \"$BACKUP_DIR\""; echo bye; } > backup-push.lftp
           lftp -f backup-push.lftp
           echo "fresh=true" >> "$GITHUB_OUTPUT"
+
+      - name: Bring the live release back if the backup failed
+        if: failure() && steps.backup.outcome == 'failure' && steps.backup.outputs.offline == 'true'
+        run: |
+          # Nothing was uploaded yet: removing app_offline.htm restarts the unchanged live release.
+          lftp -c "$(cat lftp.rc); cd \"$REMOTE_DIR\"; rm app_offline.htm"
 
       - name: Keep backup as artifact
         if: steps.backup.outputs.fresh == 'true'
