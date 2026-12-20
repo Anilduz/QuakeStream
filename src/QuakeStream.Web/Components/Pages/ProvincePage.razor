@@ -30,7 +30,7 @@
         <link rel="alternate" hreflang="en" href="@(_baseUrl + Provinces.PagePath(p, L10n.En))" />
         <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Provinces.PagePath(p, L10n.Tr))" />
         <meta property="og:type" content="website" />
-        <meta property="og:site_name" content="QuakeStream" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
         <meta property="og:title" content="@_title" />
         <meta property="og:description" content="@_description" />
         <meta property="og:url" content="@(_baseUrl + Provinces.PagePath(p, _lang))" />
@@ -173,7 +173,7 @@
         ["@type"] = "BreadcrumbList",
         ["itemListElement"] = new object[]
         {
-            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = "QuakeStream", ["item"] = _baseUrl + L10n.HomePath(_lang) },
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
             new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("prov.all"), ["item"] = _baseUrl + Provinces.IndexPath(_lang) },
             new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = L10n.T(_lang, "prov.h1", _province!.Name), ["item"] = _baseUrl + Provinces.PagePath(_province, _lang) },
         },

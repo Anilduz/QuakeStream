@@ -179,7 +179,7 @@ public static class QuakeEndpoints
             w.WriteAttributeString("xmlns", "atom", null, "http://www.w3.org/2005/Atom");
             w.WriteAttributeString("xmlns", "georss", null, "http://www.georss.org/georss");
             w.WriteStartElement("channel");
-            w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"QuakeStream · M{minMagnitude:0.0}+ {(en ? "earthquakes" : "depremler")}"));
+            w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"{(en ? "QuakeStream" : "Sarsel")} · M{minMagnitude:0.0}+ {(en ? "earthquakes" : "depremler")}"));
             w.WriteElementString("link", baseUrl + (en ? "/en" : "/"));
             w.WriteElementString("description", en
                 ? "Latest earthquakes in Türkiye and around the world (AFAD, Kandilli, USGS). For information only."
