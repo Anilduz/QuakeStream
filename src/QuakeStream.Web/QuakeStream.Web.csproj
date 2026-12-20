@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Shares an IIS app pool with other sites on shared hosting; in-process allows only one app per pool. -->
+    <AspNetCoreHostingModel>OutOfProcess</AspNetCoreHostingModel>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\QuakeStream.ServiceDefaults\QuakeStream.ServiceDefaults.csproj" />

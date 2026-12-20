@@ -1,8 +1,7 @@
-using Microsoft.Extensions.Options;
 using QuakeStream.Api.Hubs;
 using QuakeStream.Core;
+using QuakeStream.Core.Hosting;
 using QuakeStream.Core.Ingestion;
-using QuakeStream.Core.Sources;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,21 +14,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddSignalR();
 
-builder.Services.Configure<IngestionOptions>(builder.Configuration.GetSection("Ingestion"));
-builder.Services.Configure<AfadOptions>(builder.Configuration.GetSection("Providers:Afad"));
-builder.Services.Configure<UsgsOptions>(builder.Configuration.GetSection("Providers:Usgs"));
-
-builder.Services.AddHttpClient<AfadEarthquakeSource>();
-builder.Services.AddHttpClient<UsgsEarthquakeSource>();
-builder.Services.AddSingleton<IEarthquakeSource>(sp => new FallbackEarthquakeSource(
-    [sp.GetRequiredService<AfadEarthquakeSource>(), sp.GetRequiredService<UsgsEarthquakeSource>()],
-    sp.GetRequiredService<ILogger<FallbackEarthquakeSource>>()));
-
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<EarthquakeStore>();
-builder.Services.AddSingleton<QuakeTelemetry>();
+builder.Services.AddQuakeIngestion(builder.Configuration);
 builder.Services.AddSingleton<IQuakeNotifier, SignalRQuakeNotifier>();
-builder.Services.AddHostedService<IngestionWorker>();
 
 var app = builder.Build();
 
