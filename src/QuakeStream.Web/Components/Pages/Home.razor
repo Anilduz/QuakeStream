@@ -16,14 +16,14 @@
     <link rel="alternate" hreflang="en" href="@(_baseUrl + "/en")" />
     <link rel="alternate" hreflang="x-default" href="@(_baseUrl + "/")" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="QuakeStream" />
+    <meta property="og:site_name" content="@L10n.AppName(_lang)" />
     <meta property="og:title" content="@T("app.title")" />
     <meta property="og:description" content="@T("app.description")" />
     <meta property="og:url" content="@(_baseUrl + L10n.HomePath(_lang))" />
     <meta property="og:image" content="@(_baseUrl + "/og-image.png")" />
     <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="alternate" type="application/rss+xml" title="QuakeStream M3+" href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")" />
+    <link rel="alternate" type="application/rss+xml" title="@L10n.AppName(_lang) M3+" href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")" />
     @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
 </HeadContent>
 
@@ -73,10 +73,10 @@
         ["@context"] = "https://schema.org",
         ["@graph"] = new object[]
         {
-            new Dictionary<string, object> { ["@type"] = "WebSite", ["name"] = "QuakeStream", ["url"] = _baseUrl + "/", ["inLanguage"] = new[] { "tr", "en" } },
+            new Dictionary<string, object> { ["@type"] = "WebSite", ["name"] = L10n.AppName(_lang), ["alternateName"] = L10n.AppName(_lang == L10n.En ? "tr" : L10n.En), ["url"] = _baseUrl + "/", ["inLanguage"] = new[] { "tr", "en" } },
             new Dictionary<string, object>
             {
-                ["@type"] = "WebApplication", ["name"] = "QuakeStream", ["url"] = _baseUrl + L10n.HomePath(_lang),
+                ["@type"] = "WebApplication", ["name"] = L10n.AppName(_lang), ["url"] = _baseUrl + L10n.HomePath(_lang),
                 ["applicationCategory"] = "ReferenceApplication", ["operatingSystem"] = "Any",
                 ["description"] = T("app.description"), ["inLanguage"] = _lang,
                 ["offers"] = new Dictionary<string, object> { ["@type"] = "Offer", ["price"] = "0", ["priceCurrency"] = "TRY" },

@@ -56,6 +56,9 @@ public static class L10n
             : QuakeText.Describe(q) + (q.Country is { } cc && cc != "TR" ? $" Ülke: {Countries.Name(cc, "tr")}." : "");
     }
 
+    /// <summary>Brand name: Sarsel on Turkish pages, QuakeStream on English ones.</summary>
+    public static string AppName(string lang) => T(lang, "app.name");
+
     public static string T(string lang, string key) =>
         Texts.TryGetValue(key, out var t) ? (lang == En ? t.En : t.Tr) : key;
 
@@ -64,7 +67,8 @@ public static class L10n
     private static readonly Dictionary<string, (string Tr, string En)> Texts = new(StringComparer.Ordinal)
     {
         ["app.tagline"] = ("Canlı deprem haritası", "Live earthquake map"),
-        ["app.title"] = ("QuakeStream · Canlı deprem haritası: Türkiye ve dünya", "QuakeStream · Live earthquake map: Türkiye and the world"),
+        ["app.name"] = ("Sarsel", "QuakeStream"),
+        ["app.title"] = ("Sarsel · Son depremler ve canlı deprem haritası: Türkiye ve dünya", "QuakeStream · Live earthquake map: Türkiye and the world"),
         ["app.description"] = ("Türkiye ve dünyadaki depremleri canlı harita üzerinde takip edin. AFAD, Kandilli ve USGS verileri, ülke ve il filtreleri, grafikler ve yakınınızdaki depremler.",
             "Follow earthquakes in Türkiye and around the world on a live map. AFAD, Kandilli and USGS data, country and province filters, charts and earthquakes near you."),
         ["state.live"] = ("● canlı", "● live"),

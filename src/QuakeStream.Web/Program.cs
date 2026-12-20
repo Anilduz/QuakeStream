@@ -51,6 +51,7 @@ builder.Services.AddSingleton<LogStore>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<StorageUsage>();
 builder.Services.AddSingleton<MaintenanceStore>();
+builder.Services.AddSingleton<AppRestarter>();
 builder.Services.AddSingleton<AnalyticsSettings>();
 
 // Light mode for traffic spikes: count interactive visitors, cache the static map page briefly.

@@ -187,7 +187,7 @@ public static class MaintenanceMiddleware
             <meta name="robots" content="noindex">
             <meta http-equiv="refresh" content="60">
             <meta name="theme-color" content="#0b0d12">
-            <title>{{title}} · QuakeStream</title>
+            <title>{{title}} · Sarsel</title>
             <link rel="icon" href="/favicon.svg" type="image/svg+xml">
             <style>
               :root { --bg: #0b0d12; --panel: #12151c; --line: #232836; --text: #e6e8ee; --muted: #8a91a3; --accent: #64d2ff; --warm: #ff9500; }
@@ -215,7 +215,7 @@ public static class MaintenanceMiddleware
             <body>
               <main class="card">
                 <div class="pulse" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
-                <p class="brand">QuakeStream</p>
+                <p class="brand">Sarsel</p>
                 <h1>{{title}}</h1>
                 <p>{{message}}</p>
                 {{until}}

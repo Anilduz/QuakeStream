@@ -1,0 +1,79 @@
+@page "/cms/yeniden-baslat"
+@attribute [Authorize]
+@using System.Diagnostics
+@using System.Globalization
+@using QuakeStream.Web.Admin
+@inject AppRestarter Restarter
+
+<PageTitle>Yeniden başlat · Sarsel yönetim</PageTitle>
+
+@if (_started is { } method)
+{
+    <HeadContent><meta http-equiv="refresh" content="12;url=/cms" /></HeadContent>
+    <div class="adm-page-head"><div><h1>Uygulama yeniden başlatılıyor</h1></div></div>
+    <section class="adm-card adm-narrow">
+        <p class="adm-alert adm-alert-ok" role="status">
+            @(method == AppRestarter.Method.WebConfig
+                ? "IIS uygulamayı geri dönüştürüyor (web.config dokunuşu). Birkaç saniye sonra panel kendiliğinden yeniden açılır."
+                : "Uygulama süreci durduruldu; ilk istekte IIS onu yeniden başlatır. Birkaç saniye sonra panel kendiliğinden yeniden açılır.")
+        </p>
+        <p class="adm-muted">Açılmazsa sayfayı yenileyin. Veriler kaybolmaz; depremler veritabanından geri yüklenir ve kaynaklar yeniden çekilir.</p>
+    </section>
+}
+else
+{
+    <div class="adm-page-head">
+        <div>
+            <h1>Uygulamayı yeniden başlat</h1>
+            <p class="adm-muted">Ayar dosyasını sunucuda elle değiştirdikten sonra ya da site beklenmedik davrandığında kullanın.
+                Plesk'teki "uygulama havuzunu yeniden başlat" ile aynı etkiyi yapar.</p>
+        </div>
+    </div>
+
+    <section class="adm-stats">
+        <div class="adm-stat"><span>Çalışma süresi</span><b>@Uptime()</b><small>son başlangıç @Started.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</small></div>
+        <div class="adm-stat"><span>Bellek</span><b>@((Environment.WorkingSet / 1024 / 1024).ToString(CultureInfo.InvariantCulture)) MB</b><small>uygulama süreci</small></div>
+    </section>
+
+    <section class="adm-card adm-narrow">
+        <form method="post" @formname="restart" @onsubmit="Restart" class="adm-form">
+            <AntiforgeryToken />
+            <label class="adm-check"><input type="checkbox" name="confirm" value="1" required /> Site birkaç saniye yanıt vermeyecek, açık sayfalar yeniden bağlanacak. Anladım.</label>
+            @if (_error is not null)
+            {
+                <p class="adm-alert adm-alert-error" role="alert">@_error</p>
+            }
+            <div class="adm-actionbar">
+                <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+                <button type="submit" class="adm-btn adm-btn-danger">Yeniden başlat</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "restart", Name = "confirm")] public string? Confirm { get; set; }
+
+    private AppRestarter.Method? _started;
+    private string? _error;
+
+    private static DateTimeOffset Started => Process.GetCurrentProcess().StartTime.ToUniversalTime();
+
+    private static string Uptime()
+    {
+        var t = DateTimeOffset.UtcNow - Started;
+        return t.TotalDays >= 1 ? $"{(int)t.TotalDays} gün {t.Hours} sa" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} sa {t.Minutes} dk" : $"{Math.Max(0, t.Minutes)} dk";
+    }
+
+    private void Restart()
+    {
+        if (Confirm != "1")
+        {
+            _error = "Önce onay kutusunu işaretleyin.";
+            return;
+        }
+
+        _started = Restarter.Restart(HttpContext.User.Identity?.Name);
+    }
+}

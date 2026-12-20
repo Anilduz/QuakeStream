@@ -136,7 +136,7 @@ public sealed partial class SocialPoster(
     public async Task<string?> TestAsync(string channel, CancellationToken ct = default)
     {
         var s = store.Current;
-        var text = "QuakeStream bağlantı denemesi. Bu kanalda yeni depremler otomatik paylaşılacak." + (site.Current is { } url ? "\n" + url : "");
+        var text = "Sarsel bağlantı denemesi. Bu kanalda yeni depremler otomatik paylaşılacak." + (site.Current is { } url ? "\n" + url : "");
         return channel switch
         {
             SocialStore.Telegram when s.TelegramBotToken is not null && s.TelegramChatId is not null =>

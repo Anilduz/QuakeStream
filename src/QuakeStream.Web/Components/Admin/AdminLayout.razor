@@ -18,7 +18,7 @@
     <aside class="adm-side" aria-label="Yönetim menüsü">
         <a class="adm-brand" href="/cms">
             <QuakeStream.Web.Components.Shared.Logo />
-            <span><b>QuakeStream</b><small>Yönetim paneli</small></span>
+            <span><b>Sarsel</b><small>Yönetim paneli</small></span>
         </a>
 
         <nav class="adm-nav">
@@ -30,6 +30,7 @@
             <a href="/cms/bildirimler" aria-current="@Current("/cms/bildirimler")"><span class="ico" aria-hidden="true">◉</span>Bildirimler</a>
             <a href="/cms/paylasim" aria-current="@Current("/cms/paylasim")"><span class="ico" aria-hidden="true">↗</span>Telegram ve X</a>
             <a href="/cms/analitik" aria-current="@Current("/cms/analitik")"><span class="ico" aria-hidden="true">◔</span>Analitik ve SEO</a>
+            <a href="/cms/yeniden-baslat" aria-current="@Current("/cms/yeniden-baslat")"><span class="ico" aria-hidden="true">↻</span>Yeniden başlat</a>
             <p class="adm-nav-title">Kayıtlar</p>
             <a href="/cms/loglar" aria-current="@Current("/cms/loglar")"><span class="ico" aria-hidden="true">≡</span>Loglar</a>
             <a href="/cms/hatalar" aria-current="@Current("/cms/hatalar")"><span class="ico" aria-hidden="true">⚠</span>Hata logları</a>
@@ -69,7 +70,7 @@
         </main>
 
         <footer class="adm-foot">
-            <span>QuakeStream · v@(Version)</span>
+            <span>Sarsel · v@(Version)</span>
             <span>Sunucu saati: @QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) TSİ</span>
             <span><a href="/aydinlatma-metni" target="_blank" rel="noopener">Aydınlatma metni</a> · <a href="https://github.com/Anilduz/QuakeStream" target="_blank" rel="noopener">GitHub</a></span>
         </footer>
@@ -98,6 +99,7 @@
         "/cms/trafik" => "Yoğun trafik",
         "/cms/bildirimler" => "Bildirimler",
         "/cms/paylasim" => "Telegram ve X",
+        "/cms/yeniden-baslat" => "Yeniden başlat",
         "/cms/loglar" => "Loglar",
         "/cms/hatalar" => "Hata logları",
         "/cms/sifre" => "Şifre",
