@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/QuakeStream.Tests/QuakeStream.Tests.csproj" />
+    <Project Path="tests/QuakeStream.Web.Tests/QuakeStream.Web.Tests.csproj" />
   </Folder>
 </Solution>

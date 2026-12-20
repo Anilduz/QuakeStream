@@ -1,0 +1,119 @@
+@page "/cms"
+@attribute [Authorize]
+@using QuakeStream.Core
+@using QuakeStream.Core.Ingestion
+@using QuakeStream.Core.Querying
+@using QuakeStream.Core.Storage
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject LogStore Logs
+@inject IServiceProvider Services
+
+<PageTitle>Özet · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Özet</h1>
+        <p class="adm-muted">Veri akışı, depolama ve son kayıtlar bir bakışta.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(_health.Css)">@_health.Text</span>
+</div>
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Son 24 saat</span><b>@_last24</b><small>deprem (tüm dünya)</small></div>
+    <div class="adm-stat"><span>Türkiye, 24 saat</span><b>@_last24Tr</b><small>en büyük: @(_strongestTr is null ? "–" : $"M{_strongestTr.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)}")</small></div>
+    <div class="adm-stat"><span>Son başarılı çekim</span><b>@Ago(_status?.LastSuccess)</b><small>@(_status?.LastProvider ?? "henüz yok")</small></div>
+    <div class="adm-stat @(_errors24 > 0 ? "adm-stat-bad" : null)"><span>Hatalar, 24 saat</span><b>@_errors24</b><small><a href="/cms/hatalar">Hata loglarına git →</a></small></div>
+    <div class="adm-stat"><span>Bellekte</span><b>@_inMemory</b><small>son 30 gün</small></div>
+    <div class="adm-stat"><span>Veritabanı</span><b>@_dbSize</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? "SQLite, log kalıcı" : "yalnızca bellek")</small></div>
+</section>
+
+<div class="adm-grid">
+    <section class="adm-card">
+        <header class="adm-card-head"><h2>Son hatalar</h2><a href="/cms/hatalar">Tümü</a></header>
+        @if (_recentErrors.Count == 0)
+        {
+            <p class="adm-empty">Son 24 saatte hata yok. 🎉</p>
+        }
+        else
+        {
+            <ul class="adm-list">
+                @foreach (var e in _recentErrors)
+                {
+                    <li>
+                        <span class="adm-badge adm-badge-@e.Level.ToString().ToLowerInvariant()">@e.Level</span>
+                        <span class="adm-list-main">@e.Message</span>
+                        <time class="adm-muted">@Local(e.At)</time>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="adm-card">
+        <header class="adm-card-head"><h2>Son depremler</h2><a href="/" target="_blank" rel="noopener">Harita ↗</a></header>
+        <ul class="adm-list">
+            @foreach (var q in _recentQuakes)
+            {
+                <li>
+                    <span class="adm-mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                    <a class="adm-list-main" href="@QuakeText.PathFor(q)" target="_blank" rel="noopener">@q.Location</a>
+                    <span class="adm-muted">@q.Provider · @Local(q.OccurredAt)</span>
+                </li>
+            }
+        </ul>
+    </section>
+</div>
+
+@code {
+    private IngestionStatus? _status;
+    private int _last24, _last24Tr, _errors24, _inMemory;
+    private Earthquake? _strongestTr;
+    private string _dbSize = "–";
+    private IReadOnlyList<LogEntry> _recentErrors = [];
+    private IReadOnlyList<Earthquake> _recentQuakes = [];
+    private (string Text, string Css) _health = ("Bilinmiyor", "muted");
+
+    internal static string Local(DateTimeOffset t) => QuakeText.ToTurkeyTime(t).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+
+    internal static string Ago(DateTimeOffset? t)
+    {
+        if (t is not { } v) return "–";
+        var d = DateTimeOffset.UtcNow - v;
+        return d.TotalSeconds < 60 ? $"{Math.Max(0, (int)d.TotalSeconds)} sn önce"
+            : d.TotalMinutes < 60 ? $"{(int)d.TotalMinutes} dk önce"
+            : d.TotalHours < 48 ? $"{(int)d.TotalHours} sa önce"
+            : $"{(int)d.TotalDays} gün önce";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _status = Services.GetService<IngestionStatus>();
+        var all = Feed.Snapshot();
+        var since = DateTimeOffset.UtcNow.AddHours(-24);
+        var day = all.Where(q => q.OccurredAt >= since).ToList();
+        _last24 = day.Count;
+        var tr = day.Where(q => q.Country == "TR").ToList();
+        _last24Tr = tr.Count;
+        _strongestTr = tr.MaxBy(q => q.Magnitude);
+        _inMemory = all.Count;
+        _recentQuakes = all.Take(8).ToList();
+        _errors24 = await Logs.CountSinceAsync(LogLevel.Error, since);
+        _recentErrors = (await Logs.QueryAsync(LogLevel.Error, null, 1, 5)).Items;
+
+        if (Services.GetService<QuakeDatabase>()?.Path is { } path && File.Exists(path))
+        {
+            var bytes = new FileInfo(path).Length;
+            _dbSize = bytes > 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0} KB";
+        }
+
+        _health = _status switch
+        {
+            null => ("Uzak API modu", "muted"),
+            { LastSuccess: { } last } when DateTimeOffset.UtcNow - last < TimeSpan.FromMinutes(10) => ("● Veri akışı sağlıklı", "ok"),
+            { LastSuccess: not null } => ("● Veri gecikiyor", "warn"),
+            { ConsecutiveFailures: > 0 } => ("● Kaynaklara ulaşılamıyor", "bad"),
+            _ => ("● Başlıyor", "muted"),
+        };
+    }
+}

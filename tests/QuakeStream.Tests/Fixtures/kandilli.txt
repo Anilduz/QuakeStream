@@ -1,0 +1,8 @@
+<HTML><HEAD><TITLE>Son Depremler</TITLE></HEAD><BODY><pre>
+                                     BÜYÜKLÜK
+Tarih      Saat      Enlem(N)  Boylam(E) Derinlik(km)  MD   ML   Mw    Yer                                             Çözüm Niteliği
+---------- --------  --------  -------   ----------    ------------    --------------                                  --------------
+2026.12.20 21:12:45  39.2185   28.1702        7.0      -.-  3.4  -.-   SINDIRGI (BALIKESIR)                              İlksel
+2026.12.20 20:58:03  36.6012   27.7144       12.3      -.-  2.1  2.3   EGE DENIZI                                        REVIZE01 (2026.12.20 21:05:11)
+2026.12.20 20:40:00  38.0242   37.2032        5.0      -.-  -.-  -.-   EKINOZU (KAHRAMANMARAS)                           İlksel
+</pre></BODY></HTML>

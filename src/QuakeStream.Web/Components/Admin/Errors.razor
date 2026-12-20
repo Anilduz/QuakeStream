@@ -1,0 +1,30 @@
+@page "/cms/hatalar"
+@attribute [Authorize]
+@inject LogStore Logs
+@inject NavigationManager Nav
+
+<PageTitle>Hata logları · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Hata logları</h1>
+        <p class="adm-muted">Hata ve kritik seviyedeki kayıtlar, ayrıntılı hata yığınıyla.</p>
+    </div>
+    <form method="post" @formname="clear-errors" @onsubmit="ClearAsync">
+        <AntiforgeryToken />
+        <button type="submit" class="adm-btn adm-btn-danger" onclick="return confirm('Tüm hata kayıtları silinsin mi?')">Hata kayıtlarını temizle</button>
+    </form>
+</div>
+
+<LogTable Action="/cms/hatalar" Level="LogLevel.Error" ShowLevel="false" Search="@Ara" Page="@(Sayfa ?? 1)" Empty="Kayıtlı hata yok." />
+
+@code {
+    [SupplyParameterFromQuery] public string? Ara { get; set; }
+    [SupplyParameterFromQuery] public int? Sayfa { get; set; }
+
+    private async Task ClearAsync()
+    {
+        await Logs.ClearAsync(LogLevel.Error, null);
+        Nav.NavigateTo("/cms/hatalar");
+    }
+}

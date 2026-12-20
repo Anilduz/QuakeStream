@@ -1,0 +1,82 @@
+@* Single-series bar chart as inline SVG: thin bars with rounded tops on the baseline, a per-bar
+   hover target with a tooltip, and a visually hidden table for screen readers. *@
+@using System.Globalization
+
+<figure class="chart">
+    <figcaption>@Title</figcaption>
+    @if (Items.Count == 0 || Max == 0)
+    {
+        <p class="chart-empty">@QuakeStream.Web.Localization.L10n.T(Lang, "chart.empty")</p>
+    }
+    else
+    {
+        <svg viewBox="0 0 @Width @Height" role="img" aria-label="@Title">
+            <line x1="0" x2="@Width" y1="@Baseline" y2="@Baseline" class="chart-axis" />
+            @for (var i = 0; i < Items.Count; i++)
+            {
+                var item = Items[i];
+                var x = i * Slot;
+                var h = item.Value == 0 ? 0 : Math.Max(2, item.Value / Max * PlotHeight);
+                <g class="chart-col">
+                    <title>@item.Tooltip</title>
+                    <rect class="chart-hit" x="@F(x)" y="0" width="@F(Slot)" height="@Height" />
+                    @if (h > 0)
+                    {
+                        <path class="chart-bar" d="@BarPath(x + Gap / 2, Baseline - h, Slot - Gap, h)" />
+                    }
+                </g>
+            }
+            @Labels()
+        </svg>
+        <table class="sr-only">
+            <caption>@Title</caption>
+            <thead><tr><th>@QuakeStream.Web.Localization.L10n.T(Lang, "chart.range")</th><th>@QuakeStream.Web.Localization.L10n.T(Lang, "chart.countcol")</th></tr></thead>
+            <tbody>
+                @foreach (var item in Items)
+                {
+                    <tr><td>@item.Tooltip</td><td>@item.Value</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+</figure>
+
+@code {
+    public sealed record Bar(string Label, double Value, string Tooltip);
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Bar> Items { get; set; } = [];
+    [Parameter] public int LabelEvery { get; set; } = 1;
+    [Parameter] public string Lang { get; set; } = "tr";
+
+    private const double Width = 300;
+    private const double Height = 110;
+    private const double Baseline = 92;
+    private const double PlotHeight = 78;
+    private const double Gap = 2;
+
+    private double Slot => Width / Math.Max(1, Items.Count);
+    private double Max => Items.Count == 0 ? 0 : Items.Max(i => i.Value);
+
+    // Razor reserves <text>, so SVG labels are emitted as encoded markup.
+    private MarkupString Labels()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<text x=\"2\" y=\"10\" class=\"chart-label\">max {Max.ToString("0", CultureInfo.InvariantCulture)}</text>");
+        for (var i = 0; i < Items.Count; i += Math.Max(1, LabelEvery))
+        {
+            sb.Append($"<text x=\"{F(i * Slot + Slot / 2)}\" y=\"{F(Height - 2)}\" class=\"chart-label\" text-anchor=\"middle\">{System.Net.WebUtility.HtmlEncode(Items[i].Label)}</text>");
+        }
+
+        return new MarkupString(sb.ToString());
+    }
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    // Rounded data end (top), square on the baseline.
+    private static string BarPath(double x, double y, double w, double h)
+    {
+        var r = Math.Min(4, Math.Min(w / 2, h));
+        return $"M{F(x)},{F(y + h)} V{F(y + r)} Q{F(x)},{F(y)} {F(x + r)},{F(y)} H{F(x + w - r)} Q{F(x + w)},{F(y)} {F(x + w)},{F(y + r)} V{F(y + h)} Z";
+    }
+}

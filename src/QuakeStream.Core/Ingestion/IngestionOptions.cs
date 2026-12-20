@@ -3,7 +3,7 @@ namespace QuakeStream.Core.Ingestion;
 public sealed class IngestionOptions
 {
     /// <summary>How often providers are polled.</summary>
-    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>How far back the first poll looks.</summary>
     public TimeSpan InitialLookback { get; set; } = TimeSpan.FromDays(2);

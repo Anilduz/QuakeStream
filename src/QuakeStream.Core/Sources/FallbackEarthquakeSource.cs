@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace QuakeStream.Core.Sources;
 
 /// <summary>Tries each provider in order and returns the first successful answer.</summary>
-public sealed class FallbackEarthquakeSource(IReadOnlyList<IEarthquakeSource> sources, ILogger<FallbackEarthquakeSource> logger) : IEarthquakeSource
+public sealed class FallbackEarthquakeSource(IReadOnlyList<IEarthquakeSource> sources, ILogger<FallbackEarthquakeSource> logger) : IEarthquakeSource, IProviderReport
 {
     public string Name => string.Join(" → ", sources.Select(s => s.Name));
 

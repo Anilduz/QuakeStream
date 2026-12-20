@@ -1,5 +1,8 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuakeStream.Core.Hosting;
 using QuakeStream.Core.Ingestion;
+using QuakeStream.Core.Storage;
+using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
 
@@ -10,13 +13,16 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 
 builder.AddServiceDefaults();
 
+// Write Turkish characters as-is ("Balıkesir", not "Bal&#x131;kesir"): readable source and cleaner previews.
+builder.Services.AddSingleton(System.Text.Encodings.Web.HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.All));
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.Configure<MapOptions>(builder.Configuration.GetSection("Map"));
 builder.Services.AddSingleton<QuakeFeed>();
 
-// Standalone: poll AFAD/USGS inside this process, no separate API. Used for single-site hosting.
+// Standalone: poll AFAD/Kandilli/USGS inside this process, no separate API. Used for single-site hosting.
 var standalone = string.Equals(builder.Configuration["QuakeStream:Mode"], "Standalone", StringComparison.OrdinalIgnoreCase);
 if (standalone)
 {
@@ -25,11 +31,20 @@ if (standalone)
         .WithTracing(t => t.AddSource(QuakeTelemetry.Name));
     builder.Services.AddQuakeIngestion(builder.Configuration);
     builder.Services.AddSingleton<IQuakeNotifier>(sp => sp.GetRequiredService<QuakeFeed>());
+    builder.Services.AddQuakePublicApi();
+    builder.Services.AddOpenApi();
 }
 else
 {
     builder.Services.AddHostedService<HubFeedConnection>();
 }
+
+// Admin panel (/cms): cookie login, accounts and the application log in the same SQLite file.
+builder.Services.TryAddSingleton(new QuakeDatabase(null));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<LogStore>();
+builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
+builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -45,11 +60,37 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// Friendly 404 page for the site; API callers keep plain status codes.
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/healthz"),
+    branch => branch.UseStatusCodePagesWithReExecute("/bulunamadi"));
+
+// Routing must come after the re-execute middleware so the 404 page is routed on re-execution.
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.UseHttpsRedirection();
+if (standalone)
+{
+    app.UseQuakePublicApi();
+}
+
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+if (standalone)
+{
+    app.MapOpenApi();
+    app.MapQuakeApi();
+}
+
+app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 
 app.Run();
+
+/// <summary>Exposed for WebApplicationFactory in tests.</summary>
+public partial class Program;

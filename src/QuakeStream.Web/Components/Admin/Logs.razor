@@ -1,0 +1,19 @@
+@page "/cms/loglar"
+@attribute [Authorize]
+
+<PageTitle>Loglar · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Loglar</h1>
+        <p class="adm-muted">Uygulamanın bilgi, uyarı ve hata kayıtları. Kişisel veri (konum vb.) loglanmaz.</p>
+    </div>
+</div>
+
+<LogTable Action="/cms/loglar" Level="@(Enum.IsDefined(typeof(LogLevel), Seviye ?? 2) ? (LogLevel)(Seviye ?? 2) : LogLevel.Information)" Search="@Ara" Page="@(Sayfa ?? 1)" />
+
+@code {
+    [SupplyParameterFromQuery] public int? Seviye { get; set; }
+    [SupplyParameterFromQuery] public string? Ara { get; set; }
+    [SupplyParameterFromQuery] public int? Sayfa { get; set; }
+}

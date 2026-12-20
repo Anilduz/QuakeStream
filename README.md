@@ -18,7 +18,12 @@ minutes after the first report) and pushes every change to the browser the momen
 - **Live map**: Leaflet + CARTO dark tiles, marker size and colour by magnitude, new events pulse.
 - **Push, not poll**: the browser never polls; changes travel API → SignalR → Blazor circuit → JS.
 - **Revision aware**: events are upserted by id; clients are told whether an event is new or a revision.
-- **Provider fallback**: AFAD first, USGS if AFAD is down. Providers are behind one `IEarthquakeSource` interface.
+- **Provider fallback**: AFAD first, then Kandilli Observatory, then USGS. Providers are behind one `IEarthquakeSource` interface; the same event reported by two providers is stored once.
+- **Durable history**: events are saved to a SQLite file (`App_Data/quakestream.db`, no database server or password) and the last 30 days are restored on startup, so a recycled app pool opens with a full map.
+- **Filters and charts**: time range (24 h / 7 d / 30 d), magnitude, depth and province filters, a density heatmap, per-day counts and a magnitude histogram.
+- **Mobile layout**: full-screen map with a bottom sheet for the list and filters.
+- **Shareable event pages**: `/deprem/{provider}/{id}` with Open Graph/Twitter tags, canonical URL, a mini map and share buttons; plus `sitemap.xml` and `robots.txt`.
+- **Near me (opt-in)**: distance to each event and browser notifications for nearby strong events, only after an explicit, unticked consent box; the location is rounded to ~1 km and never stored. See `/aydinlatma-metni`.
 - **Observability**: custom OpenTelemetry metrics (`quakestream.quakes.ingested`, `quakestream.poll.duration`, …)
   and traces, visible in the Aspire dashboard next to HTTP and SignalR telemetry.
 - **Resilience**: standard HTTP resilience pipeline (retry, circuit breaker, timeouts) from Aspire service defaults.
@@ -77,7 +82,11 @@ dotnet run --project src/QuakeStream.Web --launch-profile http
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/quakes?limit=200&minMagnitude=0` | Recent events, newest first |
+| GET | `/api/quakes?limit=200&minMagnitude=0` | Events, newest first. Also `maxMagnitude`, `from`, `to`, `hours`, `province`, `minDepth`, `maxDepth` |
+| GET | `/api/quakes.geojson` | Same filters as a GeoJSON FeatureCollection |
+| GET | `/feed.xml?minMagnitude=3` | RSS 2.0 feed of the latest 50 events |
+| GET | `/healthz` | Health (poll freshness, storage) as JSON |
+| GET | `/openapi/v1.json` | OpenAPI document |
 | GET | `/api/quakes/{id}` | Single event (`afad:123456`, `usgs:us7000…`) |
 | GET | `/api/quakes/stats` | Counts and strongest event for the last 24 hours |
 | WS | `/hubs/quakes` | SignalR hub: `QuakeReceived(quake, isRevision)`, `GetRecent(limit, minMagnitude)` |
@@ -87,9 +96,26 @@ dotnet run --project src/QuakeStream.Web --launch-profile http
 `src/QuakeStream.Api/appsettings.json`:
 
 ```json
-"Ingestion": { "PollInterval": "00:00:30", "InitialLookback": "2.00:00:00", "RevisionWindow": "01:00:00" },
-"Providers": { "Afad": { "MinMagnitude": 1.0 }, "Usgs": { "MinMagnitude": 2.5 } }
+"Ingestion": { "PollInterval": "00:01:00", "InitialLookback": "2.00:00:00", "RevisionWindow": "01:00:00" },
+"Providers": { "Afad": { "MinMagnitude": 1.0 }, "Kandilli": { "Enabled": true }, "Usgs": { "MinMagnitude": 2.5 } },
+"Storage": { "Path": "App_Data/quakestream.db", "HistoryWindow": "30.00:00:00" }   // empty Path = memory only
 ```
+
+### Worldwide data and languages
+
+- Türkiye comes from AFAD (Kandilli as fallback); the rest of the world from USGS. Both are fetched every minute and merged; the same event reported by two agencies is shown once.
+- Every event carries an ISO country code. Filter with `?country=JP` on `/api/quakes`, `/api/quakes.geojson` and `/feed.xml` (`&lang=en` for an English feed).
+- Turkish lives at `/`, English at `/en` (`/en/earthquake/...`, `/en/privacy`), linked with `hreflang` and listed in the sitemap.
+
+### Admin panel (`/cms`)
+
+Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in SQLite). No account exists by default. To create one on the server, put this in `appsettings.Local.json` (never commit it), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
+
+```json
+"Admin": { "Username": "<user>", "Password": "<at least 12 characters>" }
+```
+
+The site process needs write access to `App_Data/` for the database.
 
 ## Tests
 
@@ -104,6 +130,7 @@ dotnet test
 ## Data sources and disclaimer
 
 - [AFAD Deprem Dairesi Başkanlığı](https://deprem.afad.gov.tr/) event service
+- [Kandilli Rasathanesi](http://www.koeri.boun.edu.tr/scripts/lst0.asp)
 - [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/fdsnws/event/1/)
 
 This is a portfolio project for information only. It is **not** an early-warning system; follow AFAD for official guidance.

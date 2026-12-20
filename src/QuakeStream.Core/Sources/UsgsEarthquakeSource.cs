@@ -10,7 +10,10 @@ public sealed class UsgsOptions
 
     public double MinMagnitude { get; set; } = 2.5;
 
-    // Bounding box around Türkiye and its neighbours.
+    /// <summary>Whole world (default). False limits the query to the box below.</summary>
+    public bool Global { get; set; } = true;
+
+    // Bounding box around Türkiye and its neighbours, used when Global is false.
     public double MinLatitude { get; set; } = 34.5;
     public double MaxLatitude { get; set; } = 43.0;
     public double MinLongitude { get; set; } = 24.5;
@@ -31,9 +34,8 @@ public sealed class UsgsEarthquakeSource(HttpClient http, IOptions<UsgsOptions> 
             $"starttime={from.UtcDateTime:yyyy-MM-ddTHH:mm:ss}",
             $"endtime={to.UtcDateTime:yyyy-MM-ddTHH:mm:ss}",
             $"minmagnitude={F(o.MinMagnitude)}",
-            $"minlatitude={F(o.MinLatitude)}", $"maxlatitude={F(o.MaxLatitude)}",
-            $"minlongitude={F(o.MinLongitude)}", $"maxlongitude={F(o.MaxLongitude)}",
-            "orderby=time");
+            o.Global ? "" : $"minlatitude={F(o.MinLatitude)}&maxlatitude={F(o.MaxLatitude)}&minlongitude={F(o.MinLongitude)}&maxlongitude={F(o.MaxLongitude)}",
+            "orderby=time").Replace("&&", "&");
 
         await using var stream = await http.GetStreamAsync(new Uri($"{o.Endpoint}?{query}"), cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -69,7 +71,8 @@ public sealed class UsgsEarthquakeSource(HttpClient http, IOptions<UsgsOptions> 
                 DepthKm: coords[2].GetDouble(),
                 Latitude: coords[1].GetDouble(),
                 Longitude: coords[0].GetDouble(),
-                Location: props.GetFlexibleString("place") ?? "Unknown"));
+                Location: props.GetFlexibleString("place") ?? "Unknown",
+                Country: Querying.Countries.FromUsgsPlace(props.GetFlexibleString("place"))));
         }
 
         return result;

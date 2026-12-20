@@ -1,78 +1,468 @@
 @page "/"
+@page "/en"
 @rendermode InteractiveServer
 @implements IAsyncDisposable
+@using System.Globalization
 @using QuakeStream.Core
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
 @using QuakeStream.Web.Services
 @inject QuakeFeed Feed
 @inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject IConfiguration Config
 @inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
 
-<PageTitle>QuakeStream · Canlı deprem haritası</PageTitle>
+<PageTitle>@T("app.title")</PageTitle>
+<HeadContent>
+    <meta name="description" content="@T("app.description")" />
+    <link rel="canonical" href="@(_baseUrl + L10n.HomePath(_lang))" />
+    <link rel="alternate" hreflang="tr" href="@(_baseUrl + "/")" />
+    <link rel="alternate" hreflang="en" href="@(_baseUrl + "/en")" />
+    <link rel="alternate" hreflang="x-default" href="@(_baseUrl + "/")" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QuakeStream" />
+    <meta property="og:title" content="@T("app.title")" />
+    <meta property="og:description" content="@T("app.description")" />
+    <meta property="og:url" content="@(_baseUrl + L10n.HomePath(_lang))" />
+    <meta property="og:image" content="@(_baseUrl + "/og-image.png")" />
+    <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" type="application/rss+xml" title="QuakeStream M3+" href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")" />
+    @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+</HeadContent>
 
 <div class="shell">
-    <aside class="panel">
+    <aside class="panel @(_sheetOpen ? "open" : null)" aria-label="@T("panel")">
+        <button type="button" class="sheet-handle" aria-expanded="@(_sheetOpen ? "true" : "false")" @onclick="ToggleSheet">
+            <span class="grip" aria-hidden="true"></span>
+            <span>@(_sheetOpen ? T("sheet.map") : L10n.T(_lang, "sheet.list", _visible.Count))</span>
+        </button>
+
         <header>
-            <h1>QuakeStream</h1>
-            <span class="state state-@Feed.State.ToString().ToLowerInvariant()">@StateLabel</span>
+            <a class="brand" href="@L10n.HomePath(_lang)" aria-label="QuakeStream, @T("app.tagline")">
+                <Logo />
+                <span class="brand-text">
+                    <span class="brand-name">QuakeStream</span>
+                    <span class="brand-tag">@T("app.tagline")</span>
+                </span>
+            </a>
+            <div class="header-side">
+                <span class="state state-@Feed.State.ToString().ToLowerInvariant()">@StateLabel</span>
+                <a class="lang" href="@(_lang == L10n.En ? "/" : "/en")" hreflang="@(_lang == L10n.En ? "tr" : "en")" data-enhance-nav="false"
+                   lang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            </div>
         </header>
+        <h1 class="sr-only">@T("app.title")</h1>
 
         <section class="stats">
-            <div><b>@Last24h.Count</b><small>son 24 saat</small></div>
-            <div><b>@(Strongest is null ? "–" : $"M{Strongest.Magnitude:0.0}")</b><small>en büyük (24s)</small></div>
-            <div><b>@Visible.Count</b><small>listede</small></div>
+            <div><b>@_last24hCount</b><small>@T("stats.last24")</small></div>
+            <div><b>@(_strongest24h is null ? "–" : $"M{_strongest24h.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)}")</b><small>@T("stats.strongest")</small></div>
+            <div><b>@_visible.Count</b><small>@T("stats.filtered")</small></div>
         </section>
 
-        <label class="filter">
-            Min. büyüklük: <b>@_minMagnitude.ToString("0.0")</b>
-            <input type="range" min="0" max="6" step="0.5" @bind="_minMagnitude" @bind:event="oninput" @bind:after="ApplyFilterAsync" />
-        </label>
-
-        @if (_latestAlert is { } alert)
-        {
-            <div class="alert" @onclick="() => FocusAsync(alert.Id)">
-                Yeni deprem: <b>M@(alert.Magnitude.ToString("0.0"))</b> · @alert.Location
-            </div>
-        }
-
-        <ol class="list">
-            @foreach (var q in Visible.Take(100))
+        <div class="scroll">
+            @if (_latestAlert is { } alert)
             {
-                <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant() @(q.Id == _selectedId ? "selected" : null)"
-                    @onclick="() => FocusAsync(q.Id)">
-                    <span class="mag">@q.Magnitude.ToString("0.0")</span>
-                    <span class="where">@q.Location</span>
-                    <span class="when">@q.OccurredAt.ToLocalTime().ToString("dd.MM HH:mm") · @q.DepthKm.ToString("0.#") km</span>
-                </li>
+                <button type="button" class="alert" @onclick="() => FocusAsync(alert.Id)">
+                    @T("alert.new") <b>M@(alert.Magnitude.ToString("0.0", CultureInfo.InvariantCulture))</b> · @L10n.Place(alert, _lang)
+                </button>
             }
-        </ol>
 
-        <footer>Veri: AFAD (yedek: USGS). Bilgilendirme amaçlıdır.</footer>
+            <details class="box" open>
+                <summary>@T("filters")</summary>
+                <div class="filters">
+                    <div class="seg" role="group" aria-label="@T("range")">
+                        @foreach (var key in RangeKeys)
+                        {
+                            <button type="button" class="@(_range == key ? "on" : null)" aria-pressed="@(_range == key ? "true" : "false")"
+                                    @onclick="() => SetRangeAsync(key)">@T("range." + key)</button>
+                        }
+                    </div>
+                    <label class="filter">
+                        @T("minmag") <b>@_minMagnitude.ToString("0.0", CultureInfo.InvariantCulture)</b>
+                        <input type="range" min="0" max="7" step="0.5" @bind="_minMagnitude" @bind:event="oninput" @bind:after="FiltersChangedAsync" />
+                    </label>
+                    <label class="filter">
+                        @T("country")
+                        <select class="f-country" @bind="_country" @bind:after="CountryChangedAsync">
+                            <option value="">@T("country.all") (@_countryTotal)</option>
+                            @foreach (var c in _countries)
+                            {
+                                <option value="@c.Code">@c.Label (@c.Count)</option>
+                            }
+                        </select>
+                    </label>
+                    <div class="row">
+                        <label class="filter">
+                            @T("depth")
+                            <select class="f-depth" @bind="_depth" @bind:after="FiltersChangedAsync">
+                                <option value="all">@T("depth.all")</option>
+                                <option value="shallow">@T("depth.shallow")</option>
+                                <option value="mid">10–30 km</option>
+                                <option value="deep">30 km+</option>
+                            </select>
+                        </label>
+                        @if (_country is "" or "TR")
+                        {
+                            <label class="filter">
+                                @T("province")
+                                <select class="f-province" @bind="_province" @bind:after="FiltersChangedAsync">
+                                    <option value="">@T("all")</option>
+                                    @foreach (var p in _provinces)
+                                    {
+                                        <option value="@p.Key">@p.Label (@p.Count)</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                    </div>
+                    <label class="check">
+                        <input type="checkbox" @bind="_heatmap" @bind:after="HeatmapChangedAsync" /> @T("heatmap")
+                    </label>
+                </div>
+            </details>
+
+            <details class="box">
+                <summary>@T("charts")</summary>
+                <BarChart Title="@L10n.T(_lang, "chart.count", T("range." + _range))" Items="_timeBars" Lang="@_lang" LabelEvery="@(_range == "24h" ? 6 : _range == "30d" ? 7 : 1)" />
+                <BarChart Title="@T("chart.magnitude")" Items="_magnitudeBars" Lang="@_lang" />
+            </details>
+
+            <details class="box">
+                <summary>@T("near")</summary>
+                @if (_me is null)
+                {
+                    <p class="note">
+                        @T("near.note") <a href="@L10n.PrivacyPath(_lang)" target="_blank" rel="noopener">@T("privacy")</a>.
+                    </p>
+                    <label class="check consent">
+                        <input type="checkbox" @bind="_locationConsent" />
+                        @T("near.consent")
+                    </label>
+                    <button type="button" class="btn" disabled="@(!_locationConsent || _locating)" @onclick="UseLocationAsync">
+                        @(_locating ? T("near.locating") : T("near.use"))
+                    </button>
+                    @if (_locationError is not null)
+                    {
+                        <p class="note warn" role="status">@_locationError</p>
+                    }
+                }
+                else
+                {
+                    <div class="row">
+                        <label class="filter">
+                            @T("near.radius")
+                            <select @bind="_radiusKm" @bind:after="RadiusChangedAsync">
+                                <option value="50">50 km</option>
+                                <option value="100">100 km</option>
+                                <option value="200">200 km</option>
+                                <option value="500">500 km</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn ghost" @onclick="ForgetLocationAsync">@T("near.forget")</button>
+                    </div>
+                    @if (_nearby.Count == 0)
+                    {
+                        <p class="note">@L10n.T(_lang, "near.none", _radiusKm)</p>
+                    }
+                    else
+                    {
+                        <ol class="list compact">
+                            @foreach (var (q, km) in _nearby.Take(10))
+                            {
+                                <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant()" @onclick="() => FocusAsync(q.Id)">
+                                    <span class="mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                    <span class="where">@L10n.Place(q, _lang)</span>
+                                    <span class="when">@Local(q.OccurredAt) · @L10n.T(_lang, "near.away", km)</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+
+                    <div class="notify">
+                        @if (!_notifyOn)
+                        {
+                            <label class="check consent">
+                                <input type="checkbox" @bind="_notifyConsent" />
+                                @T("notify.consent")
+                            </label>
+                        }
+                        <div class="row">
+                            <label class="filter">
+                                @T("notify.threshold")
+                                <select @bind="_notifyMin" @bind:after="NotifySettingsChangedAsync">
+                                    <option value="3">M3.0+</option>
+                                    <option value="4">M4.0+</option>
+                                    <option value="5">M5.0+</option>
+                                </select>
+                            </label>
+                            @if (_notifyOn)
+                            {
+                                <button type="button" class="btn ghost" @onclick="DisableNotificationsAsync">@T("notify.off")</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn" disabled="@(!_notifyConsent)" @onclick="EnableNotificationsAsync">@T("notify.on")</button>
+                            }
+                        </div>
+                        @if (_notifyMessage is not null)
+                        {
+                            <p class="note" role="status">@_notifyMessage</p>
+                        }
+                    </div>
+                }
+            </details>
+
+            <ol class="list" aria-label="@T("list")">
+                @foreach (var q in _visible.Take(100))
+                {
+                    <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant() @(q.Id == _selectedId ? "selected" : null)"
+                        @onclick="() => FocusAsync(q.Id)">
+                        <span class="mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                        <span class="where">@L10n.Place(q, _lang)</span>
+                        <span class="when">
+                            @Local(q.OccurredAt) · @q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km
+                            @if (_distances.TryGetValue(q.Id, out var km))
+                            {
+                                <text> · @L10n.T(_lang, "near.away", km)</text>
+                            }
+                        </span>
+                        <a class="share" href="@L10n.QuakePath(q, _lang)" data-enhance-nav="false" title="@T("list.details")"
+                           aria-label="M@(q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)) @q.Location: @T("list.details")" @onclick:stopPropagation="true">↗</a>
+                    </li>
+                }
+            </ol>
+            @if (_visible.Count > 100)
+            {
+                <p class="note center">@L10n.T(_lang, "list.more", _visible.Count)</p>
+            }
+        </div>
+
+        <footer>
+            @T("footer.data")<br />
+            <a href="@L10n.PrivacyPath(_lang)">@T("privacy")</a> · <a href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")">RSS</a> ·
+            <a href="/openapi/v1.json">API</a> · <a href="https://github.com/Anilduz/QuakeStream" rel="noopener">GitHub</a>
+        </footer>
     </aside>
 
-    <div id="map" class="map"></div>
+    <div id="map" class="map" role="application" aria-label="@T("map")"></div>
 </div>
 
 @code {
+    private static readonly string[] RangeKeys = ["24h", "7d", "30d"];
+
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private string _baseUrl = "";
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<Home>? _ref;
-    private double _minMagnitude = 2.0;
     private string? _selectedId;
     private Earthquake? _latestAlert;
+    private bool _sheetOpen;
 
-    private IReadOnlyList<Earthquake> All => Feed.Snapshot();
-    private List<Earthquake> Visible => All.Where(q => q.Magnitude >= _minMagnitude).ToList();
-    private List<Earthquake> Last24h => All.Where(q => q.OccurredAt >= DateTimeOffset.UtcNow.AddHours(-24)).ToList();
-    private Earthquake? Strongest => Last24h.MaxBy(q => q.Magnitude);
+    // Filters
+    private string _range = "7d";
+    private double _minMagnitude = 2.0;
+    private string _depth = "all";
+    private string _province = "";
+    private string _country = "";
+    private bool _heatmap;
+
+    // Derived view state, recomputed when data or filters change.
+    private List<Earthquake> _visible = [];
+    private int _last24hCount;
+    private Earthquake? _strongest24h;
+    private List<(string Key, string Label, int Count)> _provinces = [];
+    private List<(string Code, string Label, int Count)> _countries = [];
+    private int _countryTotal;
+    private IReadOnlyList<BarChart.Bar> _timeBars = [];
+    private IReadOnlyList<BarChart.Bar> _magnitudeBars = [];
+
+    // Location (only after explicit consent; rounded, kept in this circuit's memory only)
+    private bool _locationConsent;
+    private bool _locating;
+    private string? _locationError;
+    private (double Lat, double Lon)? _me;
+    private int _radiusKm = 100;
+    private Dictionary<string, double> _distances = new(StringComparer.Ordinal);
+    private List<(Earthquake Quake, double Km)> _nearby = [];
+
+    // Browser notifications
+    private bool _notifyConsent;
+    private bool _notifyOn;
+    private double _notifyMin = 4;
+    private string? _notifyMessage;
 
     private string StateLabel => Feed.State switch
     {
-        FeedState.Live => "● canlı",
-        FeedState.Reconnecting => "yeniden bağlanıyor…",
-        _ => "bağlanıyor…",
+        FeedState.Live => T("state.live"),
+        FeedState.Reconnecting => T("state.reconnecting"),
+        _ => T("state.connecting"),
     };
+
+    private string Local(DateTimeOffset t) => L10n.LocalTime(t, _lang).ToString("dd.MM HH:mm", Culture) + (_lang == L10n.En ? " UTC" : "");
+
+    private string JsonLd() => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+    {
+        ["@context"] = "https://schema.org",
+        ["@graph"] = new object[]
+        {
+            new Dictionary<string, object> { ["@type"] = "WebSite", ["name"] = "QuakeStream", ["url"] = _baseUrl + "/", ["inLanguage"] = new[] { "tr", "en" } },
+            new Dictionary<string, object>
+            {
+                ["@type"] = "WebApplication", ["name"] = "QuakeStream", ["url"] = _baseUrl + L10n.HomePath(_lang),
+                ["applicationCategory"] = "ReferenceApplication", ["operatingSystem"] = "Any",
+                ["description"] = T("app.description"), ["inLanguage"] = _lang,
+                ["offers"] = new Dictionary<string, object> { ["@type"] = "Offer", ["price"] = "0", ["priceCurrency"] = "TRY" },
+            },
+        },
+    }).Replace("</", "<\\/");
+
+    private QuakeQuery CurrentQuery()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (minDepth, maxDepth) = _depth switch
+        {
+            "shallow" => ((double?)null, (double?)10),
+            "mid" => (10, 30),
+            "deep" => (30, null),
+            _ => ((double?)null, (double?)null),
+        };
+        return new QuakeQuery
+        {
+            From = now - RangeSpan(_range),
+            MinMagnitude = _minMagnitude,
+            MinDepthKm = minDepth,
+            MaxDepthKm = maxDepth,
+            Province = string.IsNullOrEmpty(_province) || _country is not ("" or "TR") ? null : _province,
+            Country = string.IsNullOrEmpty(_country) ? null : _country,
+            Limit = QuakeQuery.MaxLimit,
+        };
+    }
+
+    private static TimeSpan RangeSpan(string range) => range switch
+    {
+        "24h" => TimeSpan.FromHours(24),
+        "30d" => TimeSpan.FromDays(30),
+        _ => TimeSpan.FromDays(7),
+    };
+
+    private void Recompute()
+    {
+        var all = Feed.Snapshot();
+        var now = DateTimeOffset.UtcNow;
+        var query = CurrentQuery();
+        _visible = all.Where(query.Matches).ToList();
+
+        var last24h = all.Where(q => q.OccurredAt >= now.AddHours(-24)).ToList();
+        _last24hCount = last24h.Count;
+        _strongest24h = last24h.MaxBy(q => q.Magnitude);
+
+        // Country choices from the selected time range and magnitude (independent of country/province filters).
+        var anyPlace = query with { Province = null, Country = null };
+        var inWorld = all.Where(anyPlace.Matches).ToList();
+        _countryTotal = inWorld.Count;
+        _countries = inWorld
+            .Where(q => q.Country is not null)
+            .GroupBy(q => q.Country!)
+            .Select(g => (g.Key, Countries.Name(g.Key, _lang), g.Count()))
+            .OrderBy(c => c.Item2, StringComparer.Create(Culture, true))
+            .ToList();
+        if (!string.IsNullOrEmpty(_country) && _countries.All(c => c.Code != _country))
+        {
+            _countries.Insert(0, (_country, Countries.Name(_country, _lang), 0));
+        }
+
+        // Province choices from the selected time range (independent of the province filter itself).
+        var inRange = all.Where((query with { Province = null }).Matches);
+        _provinces = inRange
+            .Select(q => (Label: QuakeText.ProvinceOf(q), Quake: q))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Label))
+            .GroupBy(x => QuakeText.Fold(x.Label))
+            .Select(g =>
+            {
+                // Prefer AFAD's spelling ("Balıkesir") over Kandilli's upper-case ASCII ("BALIKESIR").
+                var label = g.Select(x => x.Label!).OrderBy(l => l.Any(char.IsLower) ? 0 : 1).First();
+                return (g.Key, label, g.Count());
+            })
+            .OrderBy(p => p.label, StringComparer.Create(L10n.TrCulture, true))
+            .ToList();
+        if (!string.IsNullOrEmpty(_province) && _provinces.All(p => p.Key != _province))
+        {
+            var label = _visible.Select(QuakeText.ProvinceOf).FirstOrDefault() ?? _province;
+            _provinces.Insert(0, (_province, label, _visible.Count));
+        }
+
+        BuildCharts(now);
+        BuildNearby();
+    }
+
+    private void BuildCharts(DateTimeOffset now)
+    {
+        var bars = new List<BarChart.Bar>();
+        var c = Culture;
+        if (_range == "24h")
+        {
+            var start = L10n.LocalTime(now, _lang).AddHours(-23);
+            start = new DateTimeOffset(start.Year, start.Month, start.Day, start.Hour, 0, 0, start.Offset);
+            for (var i = 0; i < 24; i++)
+            {
+                var from = start.AddHours(i);
+                var count = _visible.Count(q => q.OccurredAt >= from && q.OccurredAt < from.AddHours(1));
+                bars.Add(new(from.ToString("HH", c), count, L10n.T(_lang, "chart.bar", $"{from:HH:00}–{from.AddHours(1):HH:00}", count)));
+            }
+        }
+        else
+        {
+            var days = _range == "30d" ? 30 : 7;
+            var local = L10n.LocalTime(now, _lang);
+            var today = local.Date;
+            for (var i = days - 1; i >= 0; i--)
+            {
+                var day = new DateTimeOffset(today.AddDays(-i), local.Offset);
+                var count = _visible.Count(q => q.OccurredAt >= day && q.OccurredAt < day.AddDays(1));
+                bars.Add(new(day.ToString("dd.MM", c), count, L10n.T(_lang, "chart.bar", day.ToString("d MMMM", c), count)));
+            }
+        }
+
+        _timeBars = bars;
+        (string Label, double Min, double Max)[] buckets = [("<2", 0, 2), ("2–3", 2, 3), ("3–4", 3, 4), ("4–5", 4, 5), ("5+", 5, 99)];
+        _magnitudeBars = buckets
+            .Select(b => (b.Label, Count: _visible.Count(q => q.Magnitude >= b.Min && q.Magnitude < b.Max)))
+            .Select(b => new BarChart.Bar(b.Label, b.Count, L10n.T(_lang, "chart.bar", "M" + b.Label, b.Count)))
+            .ToList();
+    }
+
+    private void BuildNearby()
+    {
+        _distances = new(StringComparer.Ordinal);
+        _nearby = [];
+        if (_me is not { } me)
+        {
+            return;
+        }
+
+        foreach (var q in _visible)
+        {
+            _distances[q.Id] = Geo.DistanceKm(me.Lat, me.Lon, q.Latitude, q.Longitude);
+        }
+
+        _nearby = _visible.Where(q => _distances[q.Id] <= _radiusKm).Select(q => (q, _distances[q.Id])).ToList();
+    }
 
     protected override void OnInitialized()
     {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _baseUrl = HttpContext is not null
+            ? QuakeStream.Core.Hosting.QuakeEndpoints.BaseUrl(HttpContext, Config)
+            : (string.IsNullOrWhiteSpace(Config["Site:BaseUrl"]) ? Nav.BaseUri : Config["Site:BaseUrl"]!).TrimEnd('/');
+        Recompute();
         Feed.Received += OnReceived;
         Feed.StateChanged += OnStateChanged;
     }
@@ -85,19 +475,38 @@
         }
 
         _ref = DotNetObjectReference.Create(this);
-        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
+        var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
         var tiles = MapSettings.Value;
-        await _module.InvokeVoidAsync("init", "map", All, _ref,
-            new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles });
-        await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+        try
+        {
+            await module.InvokeVoidAsync("init", "map", Feed.Snapshot(), _ref,
+                new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles }, _lang);
+        }
+        catch (JSException)
+        {
+            // The map failed to load (blocked script, old browser); the list, filters and charts still work.
+            await module.DisposeAsync();
+            return;
+        }
+
+        _module = module;
+        await SyncMapAsync();
+    }
+
+    private async Task SyncMapAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setVisible", _visible.Select(q => q.Id));
+        }
     }
 
     private void OnReceived(Earthquake quake, bool isRevision) => _ = InvokeAsync(async () =>
     {
+        Recompute();
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("upsert", quake, isRevision, true);
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+            await _module.InvokeVoidAsync("upsert", quake, isRevision, true, CurrentQuery().Matches(quake));
         }
 
         if (!isRevision && quake.Magnitude >= 4.0)
@@ -110,25 +519,137 @@
 
     private void OnStateChanged() => _ = InvokeAsync(async () =>
     {
-        // First connect delivers the backlog; push it to the map.
+        Recompute();
+        // First connect (or a restore from the database) delivers the backlog; push it to the map.
         if (_module is not null && Feed.State == FeedState.Live)
         {
-            foreach (var q in All.Reverse())
+            var query = CurrentQuery();
+            foreach (var q in Feed.Snapshot().AsEnumerable().Reverse())
             {
-                await _module.InvokeVoidAsync("upsert", q, false, false);
+                await _module.InvokeVoidAsync("upsert", q, false, false, query.Matches(q));
             }
-
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
         }
 
         StateHasChanged();
     });
 
-    private async Task ApplyFilterAsync()
+    private async Task FiltersChangedAsync()
+    {
+        Recompute();
+        await SyncMapAsync();
+    }
+
+    private async Task CountryChangedAsync()
+    {
+        if (_country is not ("" or "TR"))
+        {
+            _province = "";
+        }
+
+        await FiltersChangedAsync();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("fitVisible", string.IsNullOrEmpty(_country));
+        }
+    }
+
+    private async Task SetRangeAsync(string range)
+    {
+        _range = range;
+        await FiltersChangedAsync();
+    }
+
+    private async Task HeatmapChangedAsync()
     {
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+            await _module.InvokeVoidAsync("setHeatmap", _heatmap);
+        }
+    }
+
+    private void ToggleSheet() => _sheetOpen = !_sheetOpen;
+
+    private async Task UseLocationAsync()
+    {
+        if (_module is null || !_locationConsent)
+        {
+            return;
+        }
+
+        _locating = true;
+        _locationError = null;
+        var result = await _module.InvokeAsync<GeoPosition>("requestLocation");
+        _locating = false;
+        if (result is { Lat: { } lat, Lon: { } lon })
+        {
+            _me = (lat, lon);
+            Recompute();
+            await _module.InvokeVoidAsync("setRadius", _radiusKm);
+        }
+        else
+        {
+            _locationError = result?.Error ?? T("near.error");
+        }
+    }
+
+    private async Task RadiusChangedAsync()
+    {
+        BuildNearby();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setRadius", _radiusKm);
+            await _module.InvokeVoidAsync("updateNotifications", _notifyMin, _radiusKm);
+        }
+    }
+
+    private async Task ForgetLocationAsync()
+    {
+        _me = null;
+        _locationConsent = false;
+        _notifyOn = false;
+        _notifyConsent = false;
+        _notifyMessage = null;
+        Recompute();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("forgetLocation");
+        }
+    }
+
+    private async Task EnableNotificationsAsync()
+    {
+        if (_module is null || !_notifyConsent)
+        {
+            return;
+        }
+
+        var permission = await _module.InvokeAsync<string>("enableNotifications", _notifyMin, _radiusKm);
+        _notifyOn = permission == "granted";
+        _notifyMessage = permission switch
+        {
+            "granted" => L10n.T(_lang, "notify.enabled", _radiusKm, _notifyMin.ToString("0.0", CultureInfo.InvariantCulture)),
+            "unsupported" => T("notify.unsupported"),
+            _ => T("notify.denied"),
+        };
+    }
+
+    private async Task NotifySettingsChangedAsync()
+    {
+        if (_module is not null && _notifyOn)
+        {
+            await _module.InvokeVoidAsync("updateNotifications", _notifyMin, _radiusKm);
+            _notifyMessage = L10n.T(_lang, "notify.enabled", _radiusKm, _notifyMin.ToString("0.0", CultureInfo.InvariantCulture));
+        }
+    }
+
+    private async Task DisableNotificationsAsync()
+    {
+        _notifyOn = false;
+        _notifyConsent = false;
+        _notifyMessage = T("notify.disabled");
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("disableNotifications");
         }
     }
 
@@ -142,6 +663,7 @@
     private async Task FocusAsync(string id)
     {
         _selectedId = id;
+        _sheetOpen = false; // on phones, show the map with the event
         if (_module is not null)
         {
             await _module.InvokeVoidAsync("focus", id);

@@ -1,24 +1,41 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="@Lang">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d12" />
+    <meta name="application-name" content="QuakeStream" />
+    <meta name="apple-mobile-web-app-title" content="QuakeStream" />
     <base href="/" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    @if (!IsAdmin)
+    {
+        <link rel="stylesheet" href="@Assets["lib/leaflet/leaflet.css"]" />
+    }
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["QuakeStream.Web.styles.css"]" />
     <ImportMap />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="favicon.png" />
     <HeadOutlet />
 </head>
 
 <body>
     <Routes />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    @if (!IsAdmin)
+    {
+        <script src="@Assets["lib/leaflet/leaflet.js"]"></script>
+    }
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private bool IsAdmin => HttpContext?.Request.Path.StartsWithSegments("/cms") == true;
+
+    private string Lang => QuakeStream.Web.Localization.L10n.FromPath(HttpContext?.Request.Path.Value);
+}

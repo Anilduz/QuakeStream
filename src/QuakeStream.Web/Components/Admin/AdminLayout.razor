@@ -1,0 +1,90 @@
+@inherits LayoutComponentBase
+@* _Imports sets AdminLayout for this folder; a layout must not be its own layout. *@
+@layout QuakeStream.Web.Components.Layout.MainLayout
+@inject NavigationManager Nav
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="admin.css" />
+</HeadContent>
+
+<div class="adm">
+    <a class="adm-skip" href="#adm-main">İçeriğe geç</a>
+
+    @* Mobile menu without JavaScript: the checkbox toggles the sidebar. *@
+    <input type="checkbox" id="adm-menu" class="adm-menu-toggle" aria-hidden="true" />
+
+    <aside class="adm-side" aria-label="Yönetim menüsü">
+        <a class="adm-brand" href="/cms">
+            <QuakeStream.Web.Components.Shared.Logo />
+            <span><b>QuakeStream</b><small>Yönetim paneli</small></span>
+        </a>
+
+        <nav class="adm-nav">
+            <p class="adm-nav-title">Genel</p>
+            <a href="/cms" aria-current="@Current("/cms", exact: true)"><span class="ico" aria-hidden="true">◧</span>Özet</a>
+            <a href="/cms/kaynaklar" aria-current="@Current("/cms/kaynaklar")"><span class="ico" aria-hidden="true">⇄</span>Veri kaynakları</a>
+            <p class="adm-nav-title">Kayıtlar</p>
+            <a href="/cms/loglar" aria-current="@Current("/cms/loglar")"><span class="ico" aria-hidden="true">≡</span>Loglar</a>
+            <a href="/cms/hatalar" aria-current="@Current("/cms/hatalar")"><span class="ico" aria-hidden="true">⚠</span>Hata logları</a>
+            <p class="adm-nav-title">Hesap</p>
+            <a href="/cms/sifre" aria-current="@Current("/cms/sifre")"><span class="ico" aria-hidden="true">🔑</span>Şifre</a>
+        </nav>
+
+        <div class="adm-side-foot">
+            <a href="/" target="_blank" rel="noopener">Siteyi aç ↗</a>
+            <a href="/healthz" target="_blank" rel="noopener">Sağlık durumu ↗</a>
+        </div>
+    </aside>
+    <label for="adm-menu" class="adm-scrim" aria-hidden="true"></label>
+
+    <div class="adm-body">
+        <header class="adm-top">
+            <label for="adm-menu" class="adm-burger" title="Menü"><span></span><span></span><span></span><b class="sr-only">Menü</b></label>
+            <div class="adm-top-title">@(Section)</div>
+            <div class="adm-top-user">
+                <span class="adm-avatar" aria-hidden="true">@Initial</span>
+                <span class="adm-username">@UserName</span>
+                <form method="post" action="/cms/cikis">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="_handler" value="logout" />
+                    <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">Çıkış</button>
+                </form>
+            </div>
+        </header>
+
+        <main id="adm-main" class="adm-main">
+            @Body
+        </main>
+
+        <footer class="adm-foot">
+            <span>QuakeStream · v@(Version)</span>
+            <span>Sunucu saati: @QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) TSİ</span>
+            <span><a href="/aydinlatma-metni" target="_blank" rel="noopener">Aydınlatma metni</a> · <a href="https://github.com/Anilduz/QuakeStream" target="_blank" rel="noopener">GitHub</a></span>
+        </footer>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private static readonly string Version =
+        typeof(AdminLayout).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+
+    private string UserName => HttpContext?.User.Identity?.Name ?? "";
+    private string Initial => UserName.Length > 0 ? UserName[..1].ToUpperInvariant() : "?";
+
+    private string Path => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+
+    private string Current(string href, bool exact = false) =>
+        (exact ? Path == href : Path == href || Path.StartsWith(href + "/", StringComparison.Ordinal)) ? "page" : "false";
+
+    private string Section => Path switch
+    {
+        "/cms/kaynaklar" => "Veri kaynakları",
+        "/cms/loglar" => "Loglar",
+        "/cms/hatalar" => "Hata logları",
+        "/cms/sifre" => "Şifre",
+        _ => "Özet",
+    };
+}
