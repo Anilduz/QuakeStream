@@ -20,6 +20,10 @@ public sealed class QuakeFeed : IQuakeNotifier
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Earthquake> _quakes = new(StringComparer.Ordinal);
+    private int _appliedSinceTrim;
+
+    /// <summary>Events older than this are dropped from memory (the database keeps them).</summary>
+    public TimeSpan Window { get; set; } = TimeSpan.FromDays(30);
 
     public event Action<Earthquake, bool>? Received;
     public event Action? StateChanged;
@@ -34,11 +38,24 @@ public sealed class QuakeFeed : IQuakeNotifier
         }
     }
 
+    public Earthquake? Find(string id)
+    {
+        lock (_gate)
+        {
+            return _quakes.GetValueOrDefault(id);
+        }
+    }
+
     public void Apply(Earthquake quake, bool isRevision)
     {
         lock (_gate)
         {
             _quakes[quake.Id] = quake;
+            if (++_appliedSinceTrim >= 200)
+            {
+                _appliedSinceTrim = 0;
+                Trim();
+            }
         }
 
         Received?.Invoke(quake, isRevision);
@@ -56,6 +73,15 @@ public sealed class QuakeFeed : IQuakeNotifier
         }
     }
 
+    private void Trim()
+    {
+        var cutoff = DateTimeOffset.UtcNow - Window;
+        foreach (var old in _quakes.Values.Where(q => q.OccurredAt < cutoff).Select(q => q.Id).ToList())
+        {
+            _quakes.Remove(old);
+        }
+    }
+
     public void SetState(FeedState state)
     {
         State = state;
@@ -65,6 +91,14 @@ public sealed class QuakeFeed : IQuakeNotifier
     Task IQuakeNotifier.PublishAsync(Earthquake quake, bool isRevision, CancellationToken cancellationToken)
     {
         Apply(quake, isRevision);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>History from the database after a restart: load it, then let open pages redraw.</summary>
+    Task IQuakeNotifier.RestoreAsync(IReadOnlyList<Earthquake> history, CancellationToken cancellationToken)
+    {
+        Load(history);
+        SetState(State);
         return Task.CompletedTask;
     }
 }

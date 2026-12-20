@@ -1,5 +1,4 @@
 using QuakeStream.Api.Hubs;
-using QuakeStream.Core;
 using QuakeStream.Core.Hosting;
 using QuakeStream.Core.Ingestion;
 
@@ -13,6 +12,7 @@ builder.Services.AddOpenTelemetry()
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddSignalR();
+builder.Services.AddQuakePublicApi();
 
 builder.Services.AddQuakeIngestion(builder.Configuration);
 builder.Services.AddSingleton<IQuakeNotifier, SignalRQuakeNotifier>();
@@ -20,36 +20,10 @@ builder.Services.AddSingleton<IQuakeNotifier, SignalRQuakeNotifier>();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseQuakePublicApi();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
-var quakes = app.MapGroup("/api/quakes").WithTags("Earthquakes");
-
-quakes.MapGet("/", (EarthquakeStore store, int? limit, double? minMagnitude) =>
-        store.Recent(Math.Clamp(limit ?? 200, 1, 1000), minMagnitude ?? 0))
-    .WithName("GetRecentQuakes")
-    .WithSummary("Most recent earthquakes, newest first.");
-
-quakes.MapGet("/{id}", (EarthquakeStore store, string id) =>
-        store.Find(id) is { } quake ? Results.Ok(quake) : Results.NotFound())
-    .WithName("GetQuake");
-
-quakes.MapGet("/stats", (EarthquakeStore store, TimeProvider time) =>
-    {
-        var last24h = store.Recent(1000).Where(q => q.OccurredAt >= time.GetUtcNow().AddHours(-24)).ToList();
-        return new
-        {
-            Total = store.Count,
-            Last24Hours = last24h.Count,
-            Strongest24Hours = last24h.MaxBy(q => q.Magnitude),
-            BySeverity = last24h.GroupBy(q => q.Severity).ToDictionary(g => g.Key.ToString(), g => g.Count()),
-        };
-    })
-    .WithName("GetStats");
-
+app.MapOpenApi();
+app.MapQuakeApi();
 app.MapHub<QuakeHub>("/hubs/quakes");
 app.MapDefaultEndpoints();
 

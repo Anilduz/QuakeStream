@@ -4,4 +4,10 @@ namespace QuakeStream.Core.Ingestion;
 public interface IQuakeNotifier
 {
     Task PublishAsync(Earthquake quake, bool isRevision, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// History loaded from the database at startup. Delivered once, without per-event
+    /// notifications, so clients don't see a burst of "new earthquake" alerts after a restart.
+    /// </summary>
+    Task RestoreAsync(IReadOnlyList<Earthquake> history, CancellationToken cancellationToken) => Task.CompletedTask;
 }

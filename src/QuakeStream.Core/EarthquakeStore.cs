@@ -13,7 +13,7 @@ public enum UpsertResult
 /// Thread-safe, bounded in-memory store of the most recent earthquakes.
 /// Providers revise magnitude/location after the first report, so events are upserted by id.
 /// </summary>
-public sealed class EarthquakeStore(int capacity = 2_000)
+public sealed class EarthquakeStore(int capacity = 20_000)
 {
     private readonly ConcurrentDictionary<string, Earthquake> _items = new(StringComparer.Ordinal);
     private readonly Lock _trimLock = new();
@@ -47,6 +47,29 @@ public sealed class EarthquakeStore(int capacity = 2_000)
     }
 
     public Earthquake? Find(string id) => _items.GetValueOrDefault(id);
+
+    /// <summary>All stored events, unordered. Used for filtering and charts.</summary>
+    public IReadOnlyList<Earthquake> All() => _items.Values.ToList();
+
+    /// <summary>
+    /// The same event reported by another provider (for example AFAD and Kandilli, or a USGS
+    /// fallback while AFAD was down): close in time, place and size, different provider.
+    /// </summary>
+    public Earthquake? FindDuplicate(Earthquake quake)
+    {
+        foreach (var other in _items.Values)
+        {
+            if (other.Provider != quake.Provider
+                && Math.Abs((other.OccurredAt - quake.OccurredAt).TotalSeconds) <= 90
+                && Math.Abs(other.Magnitude - quake.Magnitude) <= 1.0
+                && Querying.Geo.DistanceKm(other, quake) <= 50)
+            {
+                return other;
+            }
+        }
+
+        return null;
+    }
 
     public IReadOnlyList<Earthquake> Recent(int limit = 200, double minMagnitude = 0) =>
         _items.Values

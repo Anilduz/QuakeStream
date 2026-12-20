@@ -1,0 +1,151 @@
+@page "/deprem/{Provider}/{EventId}"
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IServiceProvider Services
+@inject IConfiguration Config
+@inject NavigationManager Nav
+@inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
+
+@* Static server rendering: crawlers and link previews get the full page without JavaScript. *@
+
+@if (_quake is null)
+{
+    <PageTitle>Deprem bulunamadı · QuakeStream</PageTitle>
+    <HeadContent><meta name="robots" content="noindex" /></HeadContent>
+    <main class="page" data-enhance-nav="false">
+        <p><a href="/">← Canlı harita</a></p>
+        <h1>Deprem bulunamadı</h1>
+        <p>Bu deprem kaydı bulunamadı. Kaynak kaydı silmiş ya da numarası değişmiş olabilir.</p>
+    </main>
+}
+else
+{
+    var q = _quake;
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        <link rel="canonical" href="@_url" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="QuakeStream" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@_url" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="tr_TR" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="@_title" />
+        <meta name="twitter:description" content="@_description" />
+        <meta name="geo.position" content="@($"{F(q.Latitude)};{F(q.Longitude)}")" />
+    </HeadContent>
+
+    <main class="page" data-enhance-nav="false">
+        <p><a href="/">← Canlı harita</a></p>
+        <article class="quake-card sev-@q.Severity.ToString().ToLowerInvariant()">
+            <header>
+                <span class="mag big">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                <div>
+                    <h1>@q.Location</h1>
+                    <p class="sub">@QuakeText.ToTurkeyTime(q.OccurredAt).ToString("d MMMM yyyy, HH:mm:ss", Tr) (TSİ)</p>
+                </div>
+            </header>
+
+            <dl class="facts">
+                <div><dt>Büyüklük</dt><dd>@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture) (@q.MagnitudeType)</dd></div>
+                <div><dt>Derinlik</dt><dd>@q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</dd></div>
+                <div><dt>Koordinat</dt><dd>@F(q.Latitude), @F(q.Longitude)</dd></div>
+                <div><dt>İl</dt><dd>@(QuakeText.ProvinceOf(q) ?? "–")</dd></div>
+                <div><dt>Kaynak</dt><dd>@q.Provider</dd></div>
+                <div><dt>Zaman (UTC)</dt><dd>@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</dd></div>
+            </dl>
+
+            <div id="quake-map" class="mini-map" data-lat="@F(q.Latitude)" data-lon="@F(q.Longitude)" data-mag="@F(q.Magnitude)"
+                 data-tiles="@MapSettings.Value.TileUrl" data-attribution="@MapSettings.Value.Attribution"
+                 data-darken="@(MapSettings.Value.DarkenTiles ? "true" : "false")" role="img" aria-label="Depremin konumu haritada"></div>
+
+            <div class="share-bar" data-url="@_url" data-title="@_title">
+                <button type="button" class="btn" data-share="native" hidden>Paylaş</button>
+                <button type="button" class="btn ghost" data-share="copy">Bağlantıyı kopyala</button>
+                <a class="btn ghost" href="@($"https://wa.me/?text={Uri.EscapeDataString(_title + " " + _url)}")" target="_blank" rel="noopener">WhatsApp</a>
+                <a class="btn ghost" href="@($"https://x.com/intent/post?text={Uri.EscapeDataString(_title)}&url={Uri.EscapeDataString(_url)}")" target="_blank" rel="noopener">X</a>
+                <a class="btn ghost" href="@($"https://t.me/share/url?url={Uri.EscapeDataString(_url)}&text={Uri.EscapeDataString(_title)}")" target="_blank" rel="noopener">Telegram</a>
+                <span class="copied" role="status" aria-live="polite"></span>
+            </div>
+        </article>
+
+        @if (_nearby.Count > 0)
+        {
+            <section>
+                <h2>Yakın bölgedeki diğer depremler</h2>
+                <p class="sub">50 km içinde, son 30 gün</p>
+                <ol class="list">
+                    @foreach (var (n, km) in _nearby)
+                    {
+                        <li class="sev-@n.Severity.ToString().ToLowerInvariant()">
+                            <a href="@QuakeText.PathFor(n)">
+                                <span class="mag">@n.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                <span class="where">@n.Location</span>
+                                <span class="when">@QuakeText.ToTurkeyTime(n.OccurredAt).ToString("dd.MM.yyyy HH:mm", Tr) · @km.ToString("0") km</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+
+        <p class="disclaimer">Bilgilendirme amaçlıdır; erken uyarı sistemi değildir. Resmi açıklamalar için <a href="https://deprem.afad.gov.tr/" rel="noopener">AFAD</a>'ı takip edin.</p>
+    </main>
+    <script src="js/quakePage.js" defer></script>
+}
+
+@code {
+    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    [Parameter] public string Provider { get; set; } = "";
+    [Parameter] public string EventId { get; set; } = "";
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private Earthquake? _quake;
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+    private string _url = "";
+    private List<(Earthquake Quake, double Km)> _nearby = [];
+
+    private static string F(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var id = QuakeText.IdFromPath(Provider, EventId);
+        _quake = Feed.Find(id);
+        if (_quake is null && Services.GetService<QuakeQueryService>() is { } query)
+        {
+            _quake = await query.FindAsync(id);
+        }
+
+        if (_quake is null)
+        {
+            // 404 with the site's "not found" page (Router.NotFoundPage).
+            Nav.NotFound();
+
+            return;
+        }
+
+        var q = _quake;
+        _title = string.Create(CultureInfo.InvariantCulture, $"M{q.Magnitude:0.0} deprem: {q.Location} · {QuakeText.ToTurkeyTime(q.OccurredAt).ToString("dd.MM.yyyy HH:mm", Tr)}");
+        _description = QuakeText.Describe(q);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        _url = _baseUrl + QuakeText.PathFor(q);
+
+        var since = DateTimeOffset.UtcNow.AddDays(-30);
+        _nearby = Feed.Snapshot()
+            .Where(n => n.Id != q.Id && n.OccurredAt >= since)
+            .Select(n => (n, Geo.DistanceKm(q, n)))
+            .Where(x => x.Item2 <= 50)
+            .Take(10)
+            .ToList();
+    }
+}

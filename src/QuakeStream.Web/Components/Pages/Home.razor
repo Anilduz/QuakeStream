@@ -1,68 +1,261 @@
 @page "/"
 @rendermode InteractiveServer
 @implements IAsyncDisposable
+@using System.Globalization
 @using QuakeStream.Core
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Components.Shared
 @using QuakeStream.Web.Services
 @inject QuakeFeed Feed
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
 
 <PageTitle>QuakeStream · Canlı deprem haritası</PageTitle>
+<HeadContent>
+    <meta name="description" content="Türkiye ve çevresindeki depremleri canlı harita üzerinde takip edin. AFAD, Kandilli ve USGS verileri, filtreler, grafikler ve yakınınızdaki depremler." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="QuakeStream · Canlı deprem haritası" />
+    <meta property="og:description" content="Türkiye ve çevresindeki depremler, gerçek zamanlı." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" type="application/rss+xml" title="QuakeStream M3+ depremler" href="/feed.xml" />
+</HeadContent>
 
 <div class="shell">
-    <aside class="panel">
+    <aside class="panel @(_sheetOpen ? "open" : null)" aria-label="Deprem listesi ve filtreler">
+        <button type="button" class="sheet-handle" aria-expanded="@(_sheetOpen ? "true" : "false")" @onclick="ToggleSheet">
+            <span class="grip" aria-hidden="true"></span>
+            <span>@(_sheetOpen ? "Haritayı göster" : $"Liste · {_visible.Count} deprem")</span>
+        </button>
+
         <header>
             <h1>QuakeStream</h1>
             <span class="state state-@Feed.State.ToString().ToLowerInvariant()">@StateLabel</span>
         </header>
 
         <section class="stats">
-            <div><b>@Last24h.Count</b><small>son 24 saat</small></div>
-            <div><b>@(Strongest is null ? "–" : $"M{Strongest.Magnitude:0.0}")</b><small>en büyük (24s)</small></div>
-            <div><b>@Visible.Count</b><small>listede</small></div>
+            <div><b>@_last24hCount</b><small>son 24 saat</small></div>
+            <div><b>@(_strongest24h is null ? "–" : $"M{_strongest24h.Magnitude:0.0}")</b><small>en büyük (24s)</small></div>
+            <div><b>@_visible.Count</b><small>filtrede</small></div>
         </section>
 
-        <label class="filter">
-            Min. büyüklük: <b>@_minMagnitude.ToString("0.0")</b>
-            <input type="range" min="0" max="6" step="0.5" @bind="_minMagnitude" @bind:event="oninput" @bind:after="ApplyFilterAsync" />
-        </label>
-
-        @if (_latestAlert is { } alert)
-        {
-            <div class="alert" @onclick="() => FocusAsync(alert.Id)">
-                Yeni deprem: <b>M@(alert.Magnitude.ToString("0.0"))</b> · @alert.Location
-            </div>
-        }
-
-        <ol class="list">
-            @foreach (var q in Visible.Take(100))
+        <div class="scroll">
+            @if (_latestAlert is { } alert)
             {
-                <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant() @(q.Id == _selectedId ? "selected" : null)"
-                    @onclick="() => FocusAsync(q.Id)">
-                    <span class="mag">@q.Magnitude.ToString("0.0")</span>
-                    <span class="where">@q.Location</span>
-                    <span class="when">@q.OccurredAt.ToLocalTime().ToString("dd.MM HH:mm") · @q.DepthKm.ToString("0.#") km</span>
-                </li>
+                <button type="button" class="alert" @onclick="() => FocusAsync(alert.Id)">
+                    Yeni deprem: <b>M@(alert.Magnitude.ToString("0.0"))</b> · @alert.Location
+                </button>
             }
-        </ol>
 
-        <footer>Veri: AFAD (yedek: USGS). Bilgilendirme amaçlıdır.</footer>
+            <details class="box" open>
+                <summary>Filtreler</summary>
+                <div class="filters">
+                    <div class="seg" role="group" aria-label="Zaman aralığı">
+                        @foreach (var (key, label) in Ranges)
+                        {
+                            <button type="button" class="@(_range == key ? "on" : null)" aria-pressed="@(_range == key ? "true" : "false")"
+                                    @onclick="() => SetRangeAsync(key)">@label</button>
+                        }
+                    </div>
+                    <label class="filter">
+                        Min. büyüklük: <b>@_minMagnitude.ToString("0.0")</b>
+                        <input type="range" min="0" max="6" step="0.5" @bind="_minMagnitude" @bind:event="oninput" @bind:after="FiltersChangedAsync" />
+                    </label>
+                    <div class="row">
+                        <label class="filter">
+                            Derinlik
+                            <select @bind="_depth" @bind:after="FiltersChangedAsync">
+                                <option value="all">Tümü</option>
+                                <option value="shallow">0–10 km (sığ)</option>
+                                <option value="mid">10–30 km</option>
+                                <option value="deep">30 km+</option>
+                            </select>
+                        </label>
+                        <label class="filter">
+                            İl / bölge
+                            <select @bind="_province" @bind:after="FiltersChangedAsync">
+                                <option value="">Tümü</option>
+                                @foreach (var p in _provinces)
+                                {
+                                    <option value="@p.Key">@p.Label (@p.Count)</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <label class="check">
+                        <input type="checkbox" @bind="_heatmap" @bind:after="HeatmapChangedAsync" /> Yoğunluk haritası
+                    </label>
+                </div>
+            </details>
+
+            <details class="box">
+                <summary>Grafikler</summary>
+                <BarChart Title="@($"Deprem sayısı ({RangeLabel})")" Items="_timeBars" LabelEvery="@(_range == "24h" ? 6 : _range == "30d" ? 7 : 1)" />
+                <BarChart Title="Büyüklük dağılımı" Items="_magnitudeBars" />
+            </details>
+
+            <details class="box">
+                <summary>Yakınımdaki depremler</summary>
+                @if (_me is null)
+                {
+                    <p class="note">
+                        Konumunuza göre mesafeyi gösterir. Konum tarayıcınızda yaklaşık 1 km'ye yuvarlanır, yalnızca bu sayfa açıkken
+                        kullanılır ve kaydedilmez. Ayrıntılar: <a href="/aydinlatma-metni" target="_blank" rel="noopener">Aydınlatma Metni</a>.
+                    </p>
+                    <label class="check consent">
+                        <input type="checkbox" @bind="_locationConsent" />
+                        Konumumun yalnızca yakınımdaki depremleri göstermek için işlenmesine açık rıza veriyorum.
+                    </label>
+                    <button type="button" class="btn" disabled="@(!_locationConsent || _locating)" @onclick="UseLocationAsync">
+                        @(_locating ? "Konum alınıyor…" : "Konumumu kullan")
+                    </button>
+                    @if (_locationError is not null)
+                    {
+                        <p class="note warn" role="status">@_locationError</p>
+                    }
+                }
+                else
+                {
+                    <div class="row">
+                        <label class="filter">
+                            Yarıçap
+                            <select @bind="_radiusKm" @bind:after="RadiusChangedAsync">
+                                <option value="50">50 km</option>
+                                <option value="100">100 km</option>
+                                <option value="200">200 km</option>
+                                <option value="500">500 km</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn ghost" @onclick="ForgetLocationAsync">Konumu unut</button>
+                    </div>
+                    @if (_nearby.Count == 0)
+                    {
+                        <p class="note">Bu filtrede @_radiusKm km içinde deprem yok.</p>
+                    }
+                    else
+                    {
+                        <ol class="list compact">
+                            @foreach (var (q, km) in _nearby.Take(10))
+                            {
+                                <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant()" @onclick="() => FocusAsync(q.Id)">
+                                    <span class="mag">@q.Magnitude.ToString("0.0")</span>
+                                    <span class="where">@q.Location</span>
+                                    <span class="when">@Local(q.OccurredAt) · @km.ToString("0") km uzakta</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+
+                    <div class="notify">
+                        @if (!_notifyOn)
+                        {
+                            <label class="check consent">
+                                <input type="checkbox" @bind="_notifyConsent" />
+                                Bu sayfa açıkken yakınımdaki büyük depremler için tarayıcı bildirimi almak istiyorum.
+                            </label>
+                        }
+                        <div class="row">
+                            <label class="filter">
+                                Bildirim eşiği
+                                <select @bind="_notifyMin" @bind:after="NotifySettingsChangedAsync">
+                                    <option value="3">M3.0+</option>
+                                    <option value="4">M4.0+</option>
+                                    <option value="5">M5.0+</option>
+                                </select>
+                            </label>
+                            @if (_notifyOn)
+                            {
+                                <button type="button" class="btn ghost" @onclick="DisableNotificationsAsync">Bildirimleri kapat</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn" disabled="@(!_notifyConsent)" @onclick="EnableNotificationsAsync">Bildirimleri aç</button>
+                            }
+                        </div>
+                        @if (_notifyMessage is not null)
+                        {
+                            <p class="note" role="status">@_notifyMessage</p>
+                        }
+                    </div>
+                }
+            </details>
+
+            <ol class="list" aria-label="Depremler">
+                @foreach (var q in _visible.Take(100))
+                {
+                    <li @key="q.Id" class="sev-@q.Severity.ToString().ToLowerInvariant() @(q.Id == _selectedId ? "selected" : null)"
+                        @onclick="() => FocusAsync(q.Id)">
+                        <span class="mag">@q.Magnitude.ToString("0.0")</span>
+                        <span class="where">@q.Location</span>
+                        <span class="when">
+                            @Local(q.OccurredAt) · @q.DepthKm.ToString("0.#") km
+                            @if (_distances.TryGetValue(q.Id, out var km))
+                            {
+                                <text> · @km.ToString("0") km uzakta</text>
+                            }
+                        </span>
+                        <a class="share" href="@QuakeText.PathFor(q)" data-enhance-nav="false" title="Ayrıntı ve paylaş"
+                           aria-label="M@(q.Magnitude.ToString("0.0")) @q.Location ayrıntı sayfası" @onclick:stopPropagation="true">↗</a>
+                    </li>
+                }
+            </ol>
+            @if (_visible.Count > 100)
+            {
+                <p class="note center">İlk 100 deprem listeleniyor; haritada @_visible.Count deprem var.</p>
+            }
+        </div>
+
+        <footer>
+            Veri: AFAD (yedek: Kandilli, USGS). Bilgilendirme amaçlıdır, resmi açıklamalar için AFAD'ı takip edin.<br />
+            <a href="/aydinlatma-metni">Aydınlatma Metni</a> · <a href="/feed.xml">RSS</a> ·
+            <a href="/openapi/v1.json">API</a> · <a href="https://github.com/Anilduz/QuakeStream" rel="noopener">GitHub</a>
+        </footer>
     </aside>
 
-    <div id="map" class="map"></div>
+    <div id="map" class="map" role="application" aria-label="Deprem haritası"></div>
 </div>
 
 @code {
+    private static readonly (string Key, string Label)[] Ranges = [("24h", "24 saat"), ("7d", "7 gün"), ("30d", "30 gün")];
+    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<Home>? _ref;
-    private double _minMagnitude = 2.0;
     private string? _selectedId;
     private Earthquake? _latestAlert;
+    private bool _sheetOpen;
 
-    private IReadOnlyList<Earthquake> All => Feed.Snapshot();
-    private List<Earthquake> Visible => All.Where(q => q.Magnitude >= _minMagnitude).ToList();
-    private List<Earthquake> Last24h => All.Where(q => q.OccurredAt >= DateTimeOffset.UtcNow.AddHours(-24)).ToList();
-    private Earthquake? Strongest => Last24h.MaxBy(q => q.Magnitude);
+    // Filters
+    private string _range = "7d";
+    private double _minMagnitude = 2.0;
+    private string _depth = "all";
+    private string _province = "";
+    private bool _heatmap;
+
+    // Derived view state, recomputed when data or filters change.
+    private List<Earthquake> _visible = [];
+    private int _last24hCount;
+    private Earthquake? _strongest24h;
+    private List<(string Key, string Label, int Count)> _provinces = [];
+    private IReadOnlyList<BarChart.Bar> _timeBars = [];
+    private IReadOnlyList<BarChart.Bar> _magnitudeBars = [];
+
+    // Location (only after explicit consent; rounded, kept in this circuit's memory only)
+    private bool _locationConsent;
+    private bool _locating;
+    private string? _locationError;
+    private (double Lat, double Lon)? _me;
+    private int _radiusKm = 100;
+    private Dictionary<string, double> _distances = new(StringComparer.Ordinal);
+    private List<(Earthquake Quake, double Km)> _nearby = [];
+
+    // Browser notifications
+    private bool _notifyConsent;
+    private bool _notifyOn;
+    private double _notifyMin = 4;
+    private string? _notifyMessage;
+
+    private string RangeLabel => Ranges.First(r => r.Key == _range).Label;
 
     private string StateLabel => Feed.State switch
     {
@@ -71,8 +264,125 @@
         _ => "bağlanıyor…",
     };
 
+    private static string Local(DateTimeOffset t) => QuakeText.ToTurkeyTime(t).ToString("dd.MM HH:mm", Tr);
+
+    private QuakeQuery CurrentQuery()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (minDepth, maxDepth) = _depth switch
+        {
+            "shallow" => ((double?)null, (double?)10),
+            "mid" => (10, 30),
+            "deep" => (30, null),
+            _ => ((double?)null, (double?)null),
+        };
+        return new QuakeQuery
+        {
+            From = now - RangeSpan(_range),
+            MinMagnitude = _minMagnitude,
+            MinDepthKm = minDepth,
+            MaxDepthKm = maxDepth,
+            Province = string.IsNullOrEmpty(_province) ? null : _province,
+            Limit = QuakeQuery.MaxLimit,
+        };
+    }
+
+    private static TimeSpan RangeSpan(string range) => range switch
+    {
+        "24h" => TimeSpan.FromHours(24),
+        "30d" => TimeSpan.FromDays(30),
+        _ => TimeSpan.FromDays(7),
+    };
+
+    private void Recompute()
+    {
+        var all = Feed.Snapshot();
+        var now = DateTimeOffset.UtcNow;
+        var query = CurrentQuery();
+        _visible = all.Where(query.Matches).ToList();
+
+        var last24h = all.Where(q => q.OccurredAt >= now.AddHours(-24)).ToList();
+        _last24hCount = last24h.Count;
+        _strongest24h = last24h.MaxBy(q => q.Magnitude);
+
+        // Province choices from the selected time range (independent of the province filter itself).
+        var inRange = all.Where((query with { Province = null }).Matches);
+        _provinces = inRange
+            .Select(q => (Label: QuakeText.ProvinceOf(q), Quake: q))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Label))
+            .GroupBy(x => QuakeText.Fold(x.Label))
+            .Select(g =>
+            {
+                // Prefer AFAD's spelling ("Balıkesir") over Kandilli's upper-case ASCII ("BALIKESIR").
+                var label = g.Select(x => x.Label!).OrderBy(l => l.Any(char.IsLower) ? 0 : 1).First();
+                return (g.Key, label, g.Count());
+            })
+            .OrderBy(p => p.label, StringComparer.Create(Tr, true))
+            .ToList();
+        if (!string.IsNullOrEmpty(_province) && _provinces.All(p => p.Key != _province))
+        {
+            var label = _visible.Select(QuakeText.ProvinceOf).FirstOrDefault() ?? _province;
+            _provinces.Insert(0, (_province, label, _visible.Count));
+        }
+
+        BuildCharts(now);
+        BuildNearby();
+    }
+
+    private void BuildCharts(DateTimeOffset now)
+    {
+        var bars = new List<BarChart.Bar>();
+        if (_range == "24h")
+        {
+            var start = QuakeText.ToTurkeyTime(now).AddHours(-23);
+            start = new DateTimeOffset(start.Year, start.Month, start.Day, start.Hour, 0, 0, start.Offset);
+            for (var i = 0; i < 24; i++)
+            {
+                var from = start.AddHours(i);
+                var count = _visible.Count(q => q.OccurredAt >= from && q.OccurredAt < from.AddHours(1));
+                bars.Add(new(from.ToString("HH", Tr), count, $"{from:HH:00}–{from.AddHours(1):HH:00}: {count} deprem"));
+            }
+        }
+        else
+        {
+            var days = _range == "30d" ? 30 : 7;
+            var today = QuakeText.ToTurkeyTime(now).Date;
+            for (var i = days - 1; i >= 0; i--)
+            {
+                var day = new DateTimeOffset(today.AddDays(-i), QuakeText.TurkeyOffset);
+                var count = _visible.Count(q => q.OccurredAt >= day && q.OccurredAt < day.AddDays(1));
+                bars.Add(new(day.ToString("dd.MM", Tr), count, $"{day.ToString("d MMMM", Tr)}: {count} deprem"));
+            }
+        }
+
+        _timeBars = bars;
+        (string Label, double Min, double Max)[] buckets = [("<2", 0, 2), ("2–3", 2, 3), ("3–4", 3, 4), ("4–5", 4, 5), ("5+", 5, 99)];
+        _magnitudeBars = buckets
+            .Select(b => (b.Label, Count: _visible.Count(q => q.Magnitude >= b.Min && q.Magnitude < b.Max)))
+            .Select(b => new BarChart.Bar(b.Label, b.Count, $"M{b.Label}: {b.Count} deprem"))
+            .ToList();
+    }
+
+    private void BuildNearby()
+    {
+        _distances = new(StringComparer.Ordinal);
+        _nearby = [];
+        if (_me is not { } me)
+        {
+            return;
+        }
+
+        foreach (var q in _visible)
+        {
+            _distances[q.Id] = Geo.DistanceKm(me.Lat, me.Lon, q.Latitude, q.Longitude);
+        }
+
+        _nearby = _visible.Where(q => _distances[q.Id] <= _radiusKm).Select(q => (q, _distances[q.Id])).ToList();
+    }
+
     protected override void OnInitialized()
     {
+        Recompute();
         Feed.Received += OnReceived;
         Feed.StateChanged += OnStateChanged;
     }
@@ -85,19 +395,38 @@
         }
 
         _ref = DotNetObjectReference.Create(this);
-        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
+        var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/quakeMap.js");
         var tiles = MapSettings.Value;
-        await _module.InvokeVoidAsync("init", "map", All, _ref,
-            new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles });
-        await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+        try
+        {
+            await module.InvokeVoidAsync("init", "map", Feed.Snapshot(), _ref,
+                new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles });
+        }
+        catch (JSException)
+        {
+            // The map failed to load (blocked script, old browser); the list, filters and charts still work.
+            await module.DisposeAsync();
+            return;
+        }
+
+        _module = module;
+        await SyncMapAsync();
+    }
+
+    private async Task SyncMapAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setVisible", _visible.Select(q => q.Id));
+        }
     }
 
     private void OnReceived(Earthquake quake, bool isRevision) => _ = InvokeAsync(async () =>
     {
+        Recompute();
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("upsert", quake, isRevision, true);
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+            await _module.InvokeVoidAsync("upsert", quake, isRevision, true, CurrentQuery().Matches(quake));
         }
 
         if (!isRevision && quake.Magnitude >= 4.0)
@@ -110,25 +439,123 @@
 
     private void OnStateChanged() => _ = InvokeAsync(async () =>
     {
-        // First connect delivers the backlog; push it to the map.
+        Recompute();
+        // First connect (or a restore from the database) delivers the backlog; push it to the map.
         if (_module is not null && Feed.State == FeedState.Live)
         {
-            foreach (var q in All.Reverse())
+            var query = CurrentQuery();
+            foreach (var q in Feed.Snapshot().AsEnumerable().Reverse())
             {
-                await _module.InvokeVoidAsync("upsert", q, false, false);
+                await _module.InvokeVoidAsync("upsert", q, false, false, query.Matches(q));
             }
-
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
         }
 
         StateHasChanged();
     });
 
-    private async Task ApplyFilterAsync()
+    private async Task FiltersChangedAsync()
+    {
+        Recompute();
+        await SyncMapAsync();
+    }
+
+    private async Task SetRangeAsync(string range)
+    {
+        _range = range;
+        await FiltersChangedAsync();
+    }
+
+    private async Task HeatmapChangedAsync()
     {
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("setMinMagnitude", _minMagnitude);
+            await _module.InvokeVoidAsync("setHeatmap", _heatmap);
+        }
+    }
+
+    private void ToggleSheet() => _sheetOpen = !_sheetOpen;
+
+    private async Task UseLocationAsync()
+    {
+        if (_module is null || !_locationConsent)
+        {
+            return;
+        }
+
+        _locating = true;
+        _locationError = null;
+        var result = await _module.InvokeAsync<GeoPosition>("requestLocation");
+        _locating = false;
+        if (result is { Lat: { } lat, Lon: { } lon })
+        {
+            _me = (lat, lon);
+            Recompute();
+            await _module.InvokeVoidAsync("setRadius", _radiusKm);
+        }
+        else
+        {
+            _locationError = result?.Error ?? "Konum alınamadı.";
+        }
+    }
+
+    private async Task RadiusChangedAsync()
+    {
+        BuildNearby();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setRadius", _radiusKm);
+            await _module.InvokeVoidAsync("updateNotifications", _notifyMin, _radiusKm);
+        }
+    }
+
+    private async Task ForgetLocationAsync()
+    {
+        _me = null;
+        _locationConsent = false;
+        _notifyOn = false;
+        _notifyConsent = false;
+        _notifyMessage = null;
+        Recompute();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("forgetLocation");
+        }
+    }
+
+    private async Task EnableNotificationsAsync()
+    {
+        if (_module is null || !_notifyConsent)
+        {
+            return;
+        }
+
+        var permission = await _module.InvokeAsync<string>("enableNotifications", _notifyMin, _radiusKm);
+        _notifyOn = permission == "granted";
+        _notifyMessage = permission switch
+        {
+            "granted" => $"Açık. Bu sayfa açık kaldıkça {_radiusKm} km içindeki M{_notifyMin:0.0}+ depremler bildirilir.",
+            "unsupported" => "Tarayıcınız bildirimleri desteklemiyor.",
+            _ => "Bildirim izni verilmedi. Tarayıcı ayarlarından değiştirebilirsiniz.",
+        };
+    }
+
+    private async Task NotifySettingsChangedAsync()
+    {
+        if (_module is not null && _notifyOn)
+        {
+            await _module.InvokeVoidAsync("updateNotifications", _notifyMin, _radiusKm);
+            _notifyMessage = $"Açık. Bu sayfa açık kaldıkça {_radiusKm} km içindeki M{_notifyMin:0.0}+ depremler bildirilir.";
+        }
+    }
+
+    private async Task DisableNotificationsAsync()
+    {
+        _notifyOn = false;
+        _notifyConsent = false;
+        _notifyMessage = "Bildirimler kapatıldı.";
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("disableNotifications");
         }
     }
 
@@ -142,6 +569,7 @@
     private async Task FocusAsync(string id)
     {
         _selectedId = id;
+        _sheetOpen = false; // on phones, show the map with the event
         if (_module is not null)
         {
             await _module.InvokeVoidAsync("focus", id);

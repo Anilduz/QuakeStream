@@ -483,3 +483,10 @@ $RECYCLE.BIN/
 
 # Server-only settings (API keys)
 appsettings.Local.json
+
+# QuakeStream local SQLite history
+App_Data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

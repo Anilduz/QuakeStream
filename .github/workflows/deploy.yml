@@ -41,6 +41,7 @@ jobs:
             -c Release -r win-x64 --self-contained false -o publish
           # Server-only settings (map API key) live in appsettings.Local.json on the host and are never uploaded.
           rm -f publish/appsettings.Local.json publish/appsettings.Development.json
+          rm -rf publish/App_Data
 
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
@@ -81,7 +82,8 @@ jobs:
       - name: Back up live release
         id: backup
         run: |
-          # appsettings.Local.json (map key) is server-only: never copied out, never touched on restore.
+          # appsettings.Local.json (map key) and App_Data/ (SQLite history) are server-only:
+          # never copied out, never touched on restore.
           # Take the backup only while the live site is healthy, so we never overwrite the last
           # good backup with a broken release.
           code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/" || true)
@@ -91,7 +93,7 @@ jobs:
             exit 0
           fi
           mkdir -p backup
-          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
+          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
           lftp -f backup.lftp
           [ -n "$(ls -A backup)" ] || { echo "Backup is empty"; exit 1; }
           # Keep a server-side copy too, so a later run (or a person) can restore it even without this runner.
@@ -149,7 +151,7 @@ jobs:
           { cat lftp.rc
             echo "cd \"$REMOTE_DIR\""
             echo "put app_offline.htm"
-            echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json restore/ ./"
+            echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
             echo "rm app_offline.htm"
             echo bye; } > rollback.lftp
           ok=false
