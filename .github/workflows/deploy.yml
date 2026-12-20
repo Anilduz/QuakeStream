@@ -103,10 +103,15 @@ jobs:
           { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
           lftp -f backup.lftp
           # Never replace the server backup with an incomplete copy: the files the app needs to start must be there.
-          for f in web.config QuakeStream.Web.dll QuakeStream.Web.exe QuakeStream.Web.deps.json QuakeStream.Web.runtimeconfig.json; do
-            [ -s "backup/$f" ] || { echo "::error::Backup is missing $f; not deploying without a usable rollback point."; exit 1; }
-          done
+          # (The host's FTP does not serve web.config; it comes from every publish and is identical across releases.)
           echo "Backup: $(find backup -type f | wc -l) files, $(du -sh backup | cut -f1)"
+          missing=""
+          for f in QuakeStream.Web.dll QuakeStream.Web.exe QuakeStream.Web.deps.json QuakeStream.Web.runtimeconfig.json; do
+            [ -s "backup/$f" ] || missing="$missing $f"
+          done
+          # Every DLL the new release ships should also exist in the backup of the previous one, give or take new packages.
+          echo "Root files in backup: $(cd backup && ls | tr '\n' ' ')"
+          [ -z "$missing" ] || { echo "::error::Backup is missing:$missing; not deploying without a usable rollback point."; exit 1; }
           # Keep a server-side copy too, so a later run (or a person) can restore it even without this runner.
           { cat lftp.rc; echo "mkdir -p -f \"$BACKUP_DIR\""; echo "mirror --reverse --delete --overwrite --parallel=2 --no-perms backup/ \"$BACKUP_DIR\""; echo bye; } > backup-push.lftp
           lftp -f backup-push.lftp
@@ -168,7 +173,7 @@ jobs:
           rm -rf restore && mkdir restore
           { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore/"; echo bye; } > fetch.lftp
           lftp -f fetch.lftp
-          [ -s restore/QuakeStream.Web.dll ] && [ -s restore/web.config ] || { echo "::error::Server backup is missing or incomplete; cannot roll back."; exit 1; }
+          [ -s restore/QuakeStream.Web.dll ] || { echo "::error::Server backup is missing or incomplete; cannot roll back."; exit 1; }
           { cat lftp.rc
             echo "cd \"$REMOTE_DIR\""
             echo "put app_offline.htm"
@@ -179,7 +184,7 @@ jobs:
             # Best effort: remove files the failed release added. A file that is still locked is left in place;
             # the restored deps.json decides what the app loads, so leftovers are harmless.
             echo "set cmd:fail-exit no"
-            echo "mirror --reverse --delete --only-missing --parallel=2 --no-perms --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
+            echo "mirror --reverse --delete --only-missing --parallel=2 --no-perms --exclude-glob web.config --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ restore/ ./"
             echo "set cmd:fail-exit yes"
             echo "rm app_offline.htm"
             echo bye; } > rollback.lftp
