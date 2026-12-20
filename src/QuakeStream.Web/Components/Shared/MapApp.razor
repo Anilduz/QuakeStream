@@ -26,17 +26,21 @@
             </a>
             <div class="header-side">
                 <span class="state state-@(Lite ? "lite" : Feed.State.ToString().ToLowerInvariant())">@(Lite ? T("state.lite") : StateLabel)</span>
-                <a class="lang" href="@(_lang == L10n.En ? "/" : "/en")" hreflang="@(_lang == L10n.En ? "tr" : "en")" data-enhance-nav="false"
-                   lang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <div class="header-tools">
+                    <a class="lang" href="@(_lang == L10n.En ? "/" : "/en")" hreflang="@(_lang == L10n.En ? "tr" : "en")" data-enhance-nav="false"
+                       lang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                    <ThemeToggle Lang="@_lang" />
+                </div>
             </div>
         </header>
         <h1 class="sr-only">@T("app.title")</h1>
 
-        <section class="stats">
+        <section class="readout" aria-label="@T("stats.last24")">
             <div><b>@_last24hCount</b><small>@T("stats.last24")</small></div>
-            <div><b>@(_strongest24h is null ? "–" : $"M{_strongest24h.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)}")</b><small>@T("stats.strongest")</small></div>
+            <div class="sev-@(_strongest24h?.Severity.ToString().ToLowerInvariant() ?? "none")"><b>@(_strongest24h is null ? "–" : _strongest24h.Magnitude.ToString("0.0", CultureInfo.InvariantCulture))</b><small>@T("stats.strongest")</small></div>
             <div><b>@_visible.Count</b><small>@T("stats.filtered")</small></div>
         </section>
+        <Seismogram Quakes="_day" Lang="@_lang" />
 
         <div class="scroll">
             @if (Lite)
@@ -335,6 +339,7 @@
     // Derived view state, recomputed when data or filters change.
     private List<Earthquake> _visible = [];
     private int _last24hCount;
+    private List<Earthquake> _day = [];
     private Earthquake? _strongest24h;
     private List<(string Key, string Label, int Count)> _provinces = [];
     private List<(string Code, string Label, int Count)> _countries = [];
@@ -374,7 +379,7 @@
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             lang = _lang,
-            tiles = new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles },
+            tiles = tiles.ForScript(),
             quakes = _visible.Take(500),
             query = new
             {
@@ -428,6 +433,7 @@
 
         var last24h = all.Where(q => q.OccurredAt >= now.AddHours(-24)).ToList();
         _last24hCount = last24h.Count;
+        _day = last24h;
         _strongest24h = last24h.MaxBy(q => q.Magnitude);
 
         // Country choices from the selected time range and magnitude (independent of country/province filters).
@@ -548,7 +554,7 @@
         try
         {
             await module.InvokeVoidAsync("init", "map", Feed.Snapshot(), _ref,
-                new { url = tiles.TileUrl, attribution = tiles.Attribution, darken = tiles.DarkenTiles }, _lang);
+                tiles.ForScript(), _lang);
         }
         catch (JSException)
         {

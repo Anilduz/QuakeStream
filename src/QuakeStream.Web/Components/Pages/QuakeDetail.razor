@@ -48,7 +48,10 @@
     <main class="page" data-enhance-nav="false">
         <nav class="crumbs" aria-label="breadcrumb">
             <a href="@L10n.HomePath(_lang)">@T("back")</a>
-            <a class="lang" href="@L10n.QuakePath(q, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            <span class="header-tools">
+                <a class="lang" href="@L10n.QuakePath(q, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <QuakeStream.Web.Components.Shared.ThemeToggle Lang="@_lang" />
+            </span>
         </nav>
         <article class="quake-card sev-@q.Severity.ToString().ToLowerInvariant()">
             <header>
@@ -75,8 +78,8 @@
             </dl>
 
             <div id="quake-map" class="mini-map" data-lat="@F(q.Latitude)" data-lon="@F(q.Longitude)" data-mag="@F(q.Magnitude)"
-                 data-tiles="@MapSettings.Value.TileUrl" data-attribution="@MapSettings.Value.Attribution"
-                 data-darken="@(MapSettings.Value.DarkenTiles ? "true" : "false")" role="img" aria-label="@T("detail.mapalt")"></div>
+                 data-tiles-light="@MapSettings.Value.TileUrlLight" data-tiles-dark="@MapSettings.Value.TileUrlDark" data-attribution="@MapSettings.Value.Attribution"
+                 data-osm="@(MapSettings.Value.UsesOsm ? "true" : "false")" role="img" aria-label="@T("detail.mapalt")"></div>
 
             <div class="share-bar" data-url="@_url" data-title="@_title" data-copied="@T("share.copied")">
                 <button type="button" class="btn" data-share="native" hidden>@T("share")</button>

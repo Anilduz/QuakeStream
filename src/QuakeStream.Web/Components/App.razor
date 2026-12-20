@@ -4,10 +4,16 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0d12" />
+    <meta name="theme-color" content="#f1f4f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d171e" media="(prefers-color-scheme: dark)" />
     <meta name="application-name" content="QuakeStream" />
     <meta name="apple-mobile-web-app-title" content="QuakeStream" />
     <base href="/" />
+    @* Apply the saved theme before the first paint (js/theme.js handles the switch). *@
+    <script>(function(){try{var c=localStorage.getItem('qs-theme')||'system';var d=c==='dark'||(c==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.setAttribute('data-theme',d?'dark':'light');r.setAttribute('data-theme-choice',c);}catch(e){}})();</script>
+    <link rel="preload" href="lib/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="lib/fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="@Assets["css/theme.css"]" />
     @if (!IsAdmin)
     {
         <link rel="stylesheet" href="@Assets["lib/leaflet/leaflet.css"]" />
@@ -31,6 +37,7 @@
     {
         <script src="@Assets["js/consent.js"]"></script>
     }
+    <script src="@Assets["js/theme.js"]" defer></script>
     <HeadOutlet />
 </head>
 

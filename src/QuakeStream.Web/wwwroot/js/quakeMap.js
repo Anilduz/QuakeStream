@@ -18,7 +18,17 @@ const TEXT = {
 };
 const t = () => TEXT[lang] ?? TEXT.tr;
 
-const color = (m) => m >= 6 ? '#ff3b30' : m >= 4.5 ? '#ff9500' : m >= 3 ? '#ffd60a' : '#64d2ff';
+// Magnitude ramp from the theme tokens (css/theme.css), so markers follow light and dark.
+const ramp = {};
+function readRamp() {
+    const css = getComputedStyle(document.documentElement);
+    for (const k of ['minor', 'light', 'strong', 'major']) ramp[k] = css.getPropertyValue('--m-' + k).trim();
+}
+readRamp();
+const color = (m) => m >= 6 ? ramp.major : m >= 4.5 ? ramp.strong : m >= 3 ? ramp.light : ramp.minor;
+let tileLayer;
+let tileSet;
+const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const radius = (m) => Math.max(4, Math.pow(1.8, m));
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,13 +54,25 @@ export function init(elementId, quakes, ref, tiles, language) {
     map = L.map(elementId, { zoomControl: true, preferCanvas: true, worldCopyJump: true, minZoom: 2 })
         .setView(lang === 'en' ? [25, 20] : [39.0, 35.2], lang === 'en' ? 2 : 6);
     // Tile URL comes from server config: CARTO dark with an API key, otherwise OpenStreetMap.
-    L.tileLayer(tiles.url, {
+    tileSet = tiles;
+    tileLayer = L.tileLayer(isDark() ? tiles.dark : tiles.light, {
         attribution: tiles.attribution,
         maxZoom: 18,
-        className: tiles.darken ? 'tiles-darken' : '',
+        className: tiles.osm ? 'tiles-osm' : '',
     }).addTo(map);
+    document.addEventListener('qs-theme', onTheme);
     // Draw oldest first so the newest markers end up on top.
     [...quakes].reverse().forEach(q => upsert(q, false, false, true));
+}
+
+function onTheme() {
+    if (!map) return;
+    readRamp();
+    tileLayer?.setUrl(isDark() ? tileSet.dark : tileSet.light);
+    markers.forEach((m) => {
+        const c = color(m.quake?.magnitude ?? 0);
+        m.setStyle({ color: c, fillColor: c });
+    });
 }
 
 export function upsert(q, isRevision, animate = true, visible = true) {
@@ -210,6 +232,7 @@ function maybeNotify(q) {
 }
 
 export function dispose() {
+    document.removeEventListener("qs-theme", onTheme);
     map?.remove();
     map = undefined;
     heatLayer = undefined;

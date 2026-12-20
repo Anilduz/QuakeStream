@@ -4,11 +4,15 @@
     if (el && window.L) {
         const lat = parseFloat(el.dataset.lat), lon = parseFloat(el.dataset.lon), mag = parseFloat(el.dataset.mag);
         const map = L.map(el, { zoomControl: true, scrollWheelZoom: false, preferCanvas: true }).setView([lat, lon], 8);
-        L.tileLayer(el.dataset.tiles, {
+        const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+        const layer = L.tileLayer(dark() ? el.dataset.tilesDark : el.dataset.tilesLight, {
             attribution: el.dataset.attribution, maxZoom: 18,
-            className: el.dataset.darken === 'true' ? 'tiles-darken' : '',
+            className: el.dataset.osm === 'true' ? 'tiles-osm' : '',
         }).addTo(map);
-        const color = mag >= 6 ? '#ff3b30' : mag >= 4.5 ? '#ff9500' : mag >= 3 ? '#ffd60a' : '#64d2ff';
+        document.addEventListener('qs-theme', () => layer.setUrl(dark() ? el.dataset.tilesDark : el.dataset.tilesLight));
+        const css = getComputedStyle(document.documentElement);
+        const color = (mag >= 6 ? css.getPropertyValue('--m-major') : mag >= 4.5 ? css.getPropertyValue('--m-strong')
+            : mag >= 3 ? css.getPropertyValue('--m-light') : css.getPropertyValue('--m-minor')).trim();
         L.circleMarker([lat, lon], { radius: Math.max(6, Math.pow(1.8, mag)), color, fillColor: color, fillOpacity: 0.5, weight: 2 }).addTo(map);
     }
 

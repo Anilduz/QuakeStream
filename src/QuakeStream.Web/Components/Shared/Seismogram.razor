@@ -1,0 +1,70 @@
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Web.Localization
+@* The last 24 hours drawn like a seismograph drum: one stroke per earthquake, height by magnitude,
+   on a time axis that ends now. The signature element of the map page. *@
+<figure class="seismo" aria-label="@Caption">
+    <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-hidden="true">
+        <line class="seismo-base" x1="0" x2="@W" y1="@Base" y2="@Base" />
+        @foreach (var x in _ticks)
+        {
+            <line class="seismo-tick" x1="@F(x.X)" x2="@F(x.X)" y1="@(Base)" y2="@(Base + 4)" />
+        }
+        @foreach (var s in _strokes)
+        {
+            <line class="seismo-stroke sev-@s.Severity" x1="@F(s.X)" x2="@F(s.X)" y1="@F(Base - s.Height)" y2="@F(Base + s.Height * 0.35)" />
+        }
+    </svg>
+    <figcaption>
+        @foreach (var x in _ticks)
+        {
+            <span style="left:@(F(x.X / W * 100))%">@x.Label</span>
+        }
+    </figcaption>
+</figure>
+
+@code {
+    private const double W = 340, H = 56, Base = 40, MaxHeight = 36;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Earthquake> Quakes { get; set; } = [];
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+
+    private sealed record Stroke(double X, double Height, string Severity);
+    private sealed record Tick(double X, string Label);
+
+    private List<Stroke> _strokes = [];
+    private List<Tick> _ticks = [];
+
+    private string Caption => Lang == L10n.En
+        ? $"Last 24 hours: {_strokes.Count} earthquakes, one line each, taller for larger magnitudes"
+        : $"Son 24 saat: {_strokes.Count} deprem, her biri bir çizgi, büyüklük arttıkça uzar";
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    protected override void OnParametersSet()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var from = now.AddHours(-24);
+        _strokes = Quakes
+            .Where(q => q.OccurredAt >= from && q.OccurredAt <= now)
+            .OrderBy(q => q.Magnitude)
+            .Select(q => new Stroke(
+                (q.OccurredAt - from).TotalHours / 24 * W,
+                Math.Clamp(Math.Pow(Math.Max(q.Magnitude, 0.5) / 7.0, 1.6), 0.06, 1) * MaxHeight,
+                q.Severity.ToString().ToLowerInvariant()))
+            .ToList();
+
+        // Ticks on the visitor-facing clock: Türkiye time for Turkish, UTC for English.
+        var localNow = L10n.LocalTime(now, Lang);
+        var first = new DateTimeOffset(localNow.Year, localNow.Month, localNow.Day, localNow.Hour - localNow.Hour % 6, 0, 0, localNow.Offset);
+        _ticks = [];
+        for (var t = first; t > localNow.AddHours(-24); t = t.AddHours(-6))
+        {
+            var x = (t - localNow.AddHours(-24)).TotalHours / 24 * W;
+            if (x > 14 && x < W - 14)
+            {
+                _ticks.Add(new Tick(x, t.ToString("HH:mm", CultureInfo.InvariantCulture)));
+            }
+        }
+    }
+}
