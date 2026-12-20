@@ -9,16 +9,37 @@ let meLayer;
 let me;              // { lat, lon } rounded, only after explicit consent
 let notify = null;   // { minMagnitude, radiusKm } while notifications are on
 let lang = 'tr';
+let bulk = false;   // upsertMany: redraw the heatmap once at the end
 
 const TEXT = {
-    tr: { depth: 'Derinlik', details: 'Ayrıntı ve paylaş →', me: 'Yaklaşık konumunuz', unsupported: 'Tarayıcınız konum özelliğini desteklemiyor.',
-          denied: 'Konum izni verilmedi.', failed: 'Konum alınamadı.', quake: (m, km) => `M${m} deprem, ${km} km uzakta` },
-    en: { depth: 'Depth', details: 'Details and share →', me: 'Your approximate location', unsupported: 'Your browser does not support location.',
-          denied: 'Location permission was not granted.', failed: 'Could not get your location.', quake: (m, km) => `M${m} earthquake, ${km} km away` },
+    tr: { depth: 'Derinlik', magnitude: 'Büyüklük', source: 'Kaynak', details: 'Ayrıntılar ve paylaş', me: 'Yaklaşık konumunuz',
+          unsupported: 'Tarayıcınız konum özelliğini desteklemiyor.', denied: 'Konum izni verilmedi.', failed: 'Konum alınamadı.',
+          quake: (m, km) => `M${m} deprem, ${km} km uzakta`,
+          felt: ['Genellikle hissedilmez', 'Yakınında hafifçe hissedilebilir', 'Geniş bir alanda hissedilir', 'Güçlü; zayıf yapılarda hasar olabilir', 'Çok güçlü; ciddi hasar olabilir', 'Yıkıcı büyüklükte'],
+          depthKind: ['sığ', 'orta derinlikte', 'derin'],
+          ago: { now: 'az önce', min: n => `${n} dk önce`, hour: n => `${n} saat önce`, day: n => `${n} gün önce` },
+          magType: { ML: 'yerel ölçek', MW: 'moment ölçeği', MD: 'süre ölçeği', MB: 'cisim dalgası', MS: 'yüzey dalgası' } },
+    en: { depth: 'Depth', magnitude: 'Magnitude', source: 'Source', details: 'Details and share', me: 'Your approximate location',
+          unsupported: 'Your browser does not support location.', denied: 'Location permission was not granted.', failed: 'Could not get your location.',
+          quake: (m, km) => `M${m} earthquake, ${km} km away`,
+          felt: ['Usually not felt', 'May be felt lightly nearby', 'Felt over a wide area', 'Strong; weak buildings may be damaged', 'Very strong; serious damage possible', 'Destructive'],
+          depthKind: ['shallow', 'intermediate', 'deep'],
+          ago: { now: 'just now', min: n => `${n} min ago`, hour: n => `${n} h ago`, day: n => `${n} d ago` },
+          magType: { ML: 'local scale', MW: 'moment scale', MD: 'duration scale', MB: 'body wave', MS: 'surface wave' } },
 };
 const t = () => TEXT[lang] ?? TEXT.tr;
 
-const color = (m) => m >= 6 ? '#ff3b30' : m >= 4.5 ? '#ff9500' : m >= 3 ? '#ffd60a' : '#64d2ff';
+// Magnitude ramp from the theme tokens (css/theme.css), so markers follow light and dark.
+const ramp = {};
+function readRamp() {
+    const css = getComputedStyle(document.documentElement);
+    for (const k of ['minor', 'light', 'strong', 'major']) ramp[k] = css.getPropertyValue('--m-' + k).trim();
+}
+readRamp();
+const color = (m) => m >= 6 ? ramp.major : m >= 4.5 ? ramp.strong : m >= 3 ? ramp.light : ramp.minor;
+let tileLayer;
+let tileSet;
+const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const radius = (m) => Math.max(4, Math.pow(1.8, m));
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -29,12 +50,37 @@ export function pathFor(id) {
     return lang === 'en' ? `/en/earthquake/${rest}` : `/deprem/${rest}`;
 }
 
+// Plain-language reading of a magnitude (rough guide, not an intensity measurement).
+const feltIndex = (m) => m < 2.5 ? 0 : m < 4 ? 1 : m < 5 ? 2 : m < 6 ? 3 : m < 7 ? 4 : 5;
+const sevClass = (m) => m >= 6 ? 'major' : m >= 4.5 ? 'strong' : m >= 3 ? 'light' : 'minor';
+
+function ago(date) {
+    const a = t().ago;
+    const min = Math.round((Date.now() - date.getTime()) / 60000);
+    if (min < 1) return a.now;
+    if (min < 60) return a.min(min);
+    if (min < 48 * 60) return a.hour(Math.floor(min / 60));
+    return a.day(Math.floor(min / 1440));
+}
+
 function popup(q) {
+    const tx = t();
+    const date = new Date(q.occurredAt);
     // The visitor's own time zone: the map is used worldwide.
-    const when = new Date(q.occurredAt).toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR', { timeZoneName: 'short' });
-    return `<strong>M${q.magnitude.toFixed(1)} ${escapeHtml(q.magnitudeType)}</strong><br>${escapeHtml(q.location)}<br>` +
-        `${when}<br>${t().depth}: ${q.depthKm.toFixed(1)} km<br><small>${escapeHtml(q.provider)}</small><br>` +
-        `<a href="${pathFor(q.id)}" data-enhance-nav="false">${t().details}</a>`;
+    const when = date.toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const type = String(q.magnitudeType ?? '').toUpperCase();
+    const typeName = tx.magType[type.replace(/[^A-Z]/g, '').slice(0, 2)];
+    const depthKind = tx.depthKind[q.depthKm < 10 ? 0 : q.depthKm < 30 ? 1 : 2];
+    return `<div class="qp sev-${sevClass(q.magnitude)}">` +
+        `<div class="qp-head"><span class="qp-mag">${q.magnitude.toFixed(1)}</span>` +
+        `<div><div class="qp-place">${escapeHtml(q.location)}</div><div class="qp-when">${escapeHtml(ago(date))} · ${escapeHtml(when)}</div></div></div>` +
+        `<p class="qp-felt">${escapeHtml(tx.felt[feltIndex(q.magnitude)])}</p>` +
+        `<dl class="qp-facts">` +
+        `<div><dt>${tx.magnitude}</dt><dd>M${q.magnitude.toFixed(1)} <small>${escapeHtml(type)}${typeName ? ', ' + typeName : ''}</small></dd></div>` +
+        `<div><dt>${tx.depth}</dt><dd>${q.depthKm.toFixed(1)} km <small>${depthKind}</small></dd></div>` +
+        `<div><dt>${tx.source}</dt><dd>${escapeHtml(q.provider)}</dd></div>` +
+        `</dl>` +
+        `<a class="qp-link" href="${pathFor(q.id)}" data-enhance-nav="false">${tx.details}</a></div>`;
 }
 
 export function init(elementId, quakes, ref, tiles, language) {
@@ -44,13 +90,25 @@ export function init(elementId, quakes, ref, tiles, language) {
     map = L.map(elementId, { zoomControl: true, preferCanvas: true, worldCopyJump: true, minZoom: 2 })
         .setView(lang === 'en' ? [25, 20] : [39.0, 35.2], lang === 'en' ? 2 : 6);
     // Tile URL comes from server config: CARTO dark with an API key, otherwise OpenStreetMap.
-    L.tileLayer(tiles.url, {
+    tileSet = tiles;
+    tileLayer = L.tileLayer(isDark() ? tiles.dark : tiles.light, {
         attribution: tiles.attribution,
         maxZoom: 18,
-        className: tiles.darken ? 'tiles-darken' : '',
+        className: tiles.osm ? 'tiles-osm' : '',
     }).addTo(map);
+    document.addEventListener('qs-theme', onTheme);
     // Draw oldest first so the newest markers end up on top.
     [...quakes].reverse().forEach(q => upsert(q, false, false, true));
+}
+
+function onTheme() {
+    if (!map) return;
+    readRamp();
+    tileLayer?.setUrl(isDark() ? tileSet.dark : tileSet.light);
+    markers.forEach((m) => {
+        const c = color(m.quake?.magnitude ?? 0);
+        m.setStyle({ color: c, fillColor: c });
+    });
 }
 
 export function upsert(q, isRevision, animate = true, visible = true) {
@@ -63,13 +121,20 @@ export function upsert(q, isRevision, animate = true, visible = true) {
         fillOpacity: 0.45,
         weight: 1.5,
         className: animate && !isRevision ? 'quake-pulse' : '',
-    }).bindPopup(popup(q));
+    }).bindPopup((layer) => popup(layer.quake), { maxWidth: 300, minWidth: 230 });
     marker.quake = q;
     marker.visible = visible;
     marker.on('click', () => dotnetRef?.invokeMethodAsync('Select', q.id));
     if (visible && !heatOn) marker.addTo(map);
     markers.set(q.id, marker);
     if (animate && !isRevision) maybeNotify(q);
+    if (heatOn && !bulk) drawHeat();
+}
+
+/** Adds markers in bulk without animation (backlog, or filters widened). */
+export function upsertMany(list) {
+    bulk = true;
+    try { list.forEach(q => upsert(q, false, false, false)); } finally { bulk = false; }
     if (heatOn) drawHeat();
 }
 
@@ -209,7 +274,16 @@ function maybeNotify(q) {
     n.onclick = () => { window.focus(); window.location.href = pathFor(q.id); };
 }
 
+/** Remembers the map filters in a first-party preference cookie for a year; an empty value deletes it. */
+export function saveFilters(query) {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = query
+    ? `qs-filtre=${encodeURIComponent(query)}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`
+    : `qs-filtre=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+}
+
 export function dispose() {
+    document.removeEventListener("qs-theme", onTheme);
     map?.remove();
     map = undefined;
     heatLayer = undefined;

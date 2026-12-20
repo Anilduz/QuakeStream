@@ -1,0 +1,10 @@
+@* Cycles system / light / dark (js/theme.js). Icons: half disc = follow the system, sun = light, moon = dark. *@
+<button type="button" class="theme-toggle" data-theme-toggle aria-label="@(Lang == "en" ? "Theme" : "Tema")">
+    <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor" /></svg>
+    <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor" /><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3.05 3.05l1.13 1.13M11.82 11.82l1.13 1.13M3.05 12.95l1.13-1.13M11.82 4.18l1.13-1.13" /></g></svg>
+    <svg class="i-dark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.6 10.2A6 6 0 0 1 5.8 2.4a6 6 0 1 0 7.8 7.8z" fill="currentColor" /></svg>
+</button>
+
+@code {
+    [Parameter] public string Lang { get; set; } = "tr";
+}

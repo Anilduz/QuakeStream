@@ -1,0 +1,78 @@
+@page "/iller"
+@page "/en/provinces"
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>@T("provs.title")</PageTitle>
+<HeadContent>
+    <meta name="description" content="@T("provs.description")" />
+    <link rel="canonical" href="@(_baseUrl + Provinces.IndexPath(_lang))" />
+    <link rel="alternate" hreflang="tr" href="@(_baseUrl + Provinces.IndexPath(L10n.Tr))" />
+    <link rel="alternate" hreflang="en" href="@(_baseUrl + Provinces.IndexPath(L10n.En))" />
+    <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Provinces.IndexPath(L10n.Tr))" />
+    <meta property="og:title" content="@T("provs.title")" />
+    <meta property="og:description" content="@T("provs.description")" />
+    <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+</HeadContent>
+
+<main class="page">
+    <nav class="crumbs" aria-label="breadcrumb">
+        <a href="@L10n.HomePath(_lang)">@T("back")</a>
+        <span class="header-tools">
+            <a class="lang" href="@Provinces.IndexPath(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            <ThemeToggle Lang="@_lang" />
+        </span>
+    </nav>
+    <h1>@T("provs.h1")</h1>
+    <p class="sub">@T("provs.sub")</p>
+
+    <table class="province-table">
+        <thead>
+            <tr><th scope="col">@T("provs.name")</th><th scope="col" class="num">@T("provs.count")</th><th scope="col" class="num">@T("provs.max")</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _rows)
+            {
+                <tr class="@(row.Count == 0 ? "quiet" : null)">
+                    <th scope="row"><a href="@Provinces.PagePath(row.Province, _lang)">@row.Province.Name</a></th>
+                    <td class="num">@row.Count</td>
+                    <td class="num">@(row.Max is { } m ? m.ToString("0.0", CultureInfo.InvariantCulture) : "–")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <p class="disclaimer">@T("footer.data")</p>
+</main>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private string _baseUrl = "";
+    private List<(Provinces.Province Province, int Count, double? Max)> _rows = [];
+
+    private string T(string key) => L10n.T(_lang, key);
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        var since = DateTimeOffset.UtcNow.AddDays(-30);
+        var byKey = Feed.Snapshot()
+            .Where(q => q.OccurredAt >= since && q.Country is null or "TR")
+            .GroupBy(q => QuakeText.Fold(QuakeText.ProvinceOf(q)))
+            .ToDictionary(g => g.Key, g => (Count: g.Count(), Max: g.Max(q => q.Magnitude)));
+        _rows = Provinces.All
+            .Select(p => byKey.TryGetValue(p.Slug, out var s) ? (p, s.Count, (double?)s.Max) : (p, 0, null))
+            .ToList();
+    }
+}

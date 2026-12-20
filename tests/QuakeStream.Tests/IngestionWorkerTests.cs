@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using QuakeStream.Core;
 using QuakeStream.Core.Ingestion;
+using QuakeStream.Core.Sources;
 
 namespace QuakeStream.Tests;
 
@@ -76,5 +77,46 @@ public class IngestionWorkerTests
 
         // Still no successful poll before, so the window starts from the initial lookback again.
         Assert.Equal(_time.GetUtcNow() - _options.InitialLookback, _source.Calls[1].From);
+    }
+
+    private sealed class WindowSource(List<Earthquake> all) : IEarthquakeSource
+    {
+        public int Calls { get; private set; }
+        public string Name => "window";
+
+        public Task<IReadOnlyList<Earthquake>> FetchAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult<IReadOnlyList<Earthquake>>(all.Where(q => q.OccurredAt >= from && q.OccurredAt <= to).ToList());
+        }
+    }
+
+    [Fact]
+    public async Task Backfill_fills_the_history_window_one_day_at_a_time()
+    {
+        var now = _time.GetUtcNow();
+        var source = new WindowSource(
+        [
+            TestData.Quake("recent", now: now, minutesAgo: 60),
+            TestData.Quake("tenDays", 6.7, now: now, minutesAgo: 10 * 1440),
+            TestData.Quake("twentyDays", now: now, minutesAgo: 20 * 1440),
+            TestData.Quake("tooOld", now: now, minutesAgo: 40 * 1440),
+        ]);
+        _options.BackfillPause = TimeSpan.Zero;
+        _store.Upsert(TestData.Quake("recent", now: now, minutesAgo: 60));
+        var meters = new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>();
+        var worker = new IngestionWorker(source, _store, _notifier, new QuakeTelemetry(meters), _time, Options.Create(_options), NullLogger<IngestionWorker>.Instance);
+
+        var added = await worker.BackfillAsync(CancellationToken.None);
+
+        Assert.Equal(2, added);
+        Assert.NotNull(_store.Find("tenDays"));
+        Assert.Null(_store.Find("tooOld"));
+        Assert.Equal(28, source.Calls);
+        Assert.Empty(_notifier.Published);
+
+        // Once the window is covered there is nothing more to do.
+        Assert.Equal(0, await worker.BackfillAsync(CancellationToken.None));
+        Assert.Equal(28, source.Calls);
     }
 }

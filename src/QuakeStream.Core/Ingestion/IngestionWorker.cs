@@ -28,17 +28,19 @@ public sealed partial class IngestionWorker(
     private readonly IngestionStatus _status = status ?? new IngestionStatus();
     private readonly Dictionary<string, Earthquake> _unsaved = new(StringComparer.Ordinal);
     private DateTimeOffset? _lastSuccess;
+    private bool _backfilled;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RestoreAsync(stoppingToken);
+        await PollOnceAsync(stoppingToken);
+        await BackfillAsync(stoppingToken);
 
         using var timer = new PeriodicTimer(options.Value.PollInterval, time);
-        do
+        while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             await PollOnceAsync(stoppingToken);
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     /// <summary>Creates the database if needed and loads recent history into memory.</summary>
@@ -53,8 +55,7 @@ public sealed partial class IngestionWorker(
         {
             await _repository.InitializeAsync(cancellationToken);
             var window = storageOptions?.Value.HistoryWindow ?? TimeSpan.FromDays(30);
-            var history = await _repository.QueryAsync(
-                new QuakeQuery { From = time.GetUtcNow() - window, Limit = QuakeQuery.MaxLimit }, cancellationToken);
+            var history = await LoadHistoryAsync(time.GetUtcNow() - window, cancellationToken);
             foreach (var quake in history)
             {
                 store.Upsert(quake);
@@ -73,6 +74,83 @@ public sealed partial class IngestionWorker(
             LogStorageFailed(ex);
             return 0;
         }
+    }
+
+    /// <summary>Every stored event since <paramref name="from"/>, read in pages (one query is capped at <see cref="QuakeQuery.MaxLimit"/>).</summary>
+    private async Task<List<Earthquake>> LoadHistoryAsync(DateTimeOffset from, CancellationToken cancellationToken)
+    {
+        var all = new Dictionary<string, Earthquake>(StringComparer.Ordinal);
+        DateTimeOffset? to = null;
+        while (true)
+        {
+            var page = await _repository.QueryAsync(new QuakeQuery { From = from, To = to, Limit = QuakeQuery.MaxLimit }, cancellationToken);
+            var added = page.Count(q => all.TryAdd(q.Id, q));
+            if (page.Count < QuakeQuery.MaxLimit || added == 0 || all.Count >= store.Capacity)
+            {
+                break;
+            }
+
+            // Inclusive bound: events sharing the oldest timestamp are read again and skipped above.
+            var oldest = page[^1].OccurredAt;
+            to = to == oldest ? oldest.AddMilliseconds(-1) : oldest;
+        }
+
+        return all.Values.OrderByDescending(q => q.OccurredAt).ToList();
+    }
+
+    /// <summary>
+    /// Fills the history window when storage does not reach back that far (a new install, or a
+    /// database that was started recently). Reads one day at a time, since providers cap a single
+    /// answer; adds only events that are not known yet, without live notifications.
+    /// </summary>
+    public async Task<int> BackfillAsync(CancellationToken cancellationToken)
+    {
+        var window = storageOptions?.Value.HistoryWindow ?? TimeSpan.FromDays(30);
+        var now = time.GetUtcNow();
+        var start = now - window;
+        var end = now - options.Value.InitialLookback;
+        var oldest = store.All().Select(q => q.OccurredAt).DefaultIfEmpty(now).Min();
+        if (_backfilled || !options.Value.Backfill || oldest <= start + TimeSpan.FromDays(1) || end <= start)
+        {
+            return 0;
+        }
+
+        _backfilled = true;
+
+        var added = new List<Earthquake>();
+        for (var day = start; day < end; day = day.AddDays(1))
+        {
+            var dayEnd = day.AddDays(1) < end ? day.AddDays(1) : end;
+            try
+            {
+                foreach (var quake in await source.FetchAsync(day, dayEnd, cancellationToken))
+                {
+                    if (store.Find(quake.Id) is null && store.FindDuplicate(quake) is null && store.Upsert(quake) == UpsertResult.Added)
+                    {
+                        added.Add(quake);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogBackfillFailed(ex, day);
+            }
+
+            // Be gentle with the providers: this runs once, it does not need to be fast.
+            if (options.Value.BackfillPause > TimeSpan.Zero)
+            {
+                await Task.Delay(options.Value.BackfillPause, time, cancellationToken);
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            await PersistAsync(added, cancellationToken);
+            await notifier.RestoreAsync(store.All().OrderByDescending(q => q.OccurredAt).ToList(), cancellationToken);
+        }
+
+        LogBackfilled(added.Count);
+        return added.Count;
     }
 
     /// <summary>Runs a single poll. Public so it can be driven directly from tests.</summary>
@@ -168,6 +246,12 @@ public sealed partial class IngestionWorker(
             LogStorageFailed(ex);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Backfill added {Count} earthquakes to the history window")]
+    private partial void LogBackfilled(int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backfill of the day starting {Day} failed")]
+    private partial void LogBackfillFailed(Exception ex, DateTimeOffset day);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Restored {Count} earthquakes from storage")]
     private partial void LogRestored(int count);

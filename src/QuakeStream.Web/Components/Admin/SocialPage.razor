@@ -1,0 +1,204 @@
+@page "/cms/paylasim"
+@attribute [Authorize]
+@using System.Globalization
+@using QuakeStream.Web.Services.Social
+@inject SocialStore Store
+@inject SocialPoster Poster
+
+<PageTitle>Telegram ve X · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Telegram ve X paylaşımı</h1>
+        <p class="adm-muted">Eşiği geçen yeni depremler kanalınıza ve hesabınıza otomatik paylaşılır. Aynı depremi birden çok kurum bildirse de tek paylaşım yapılır;
+            20 dakikadan eski depremler paylaşılmaz. Anahtarlar sunucudaki veritabanında durur, depoya girmez ve bu sayfada bir daha gösterilmez.</p>
+    </div>
+</div>
+
+<section class="adm-stats">
+    @foreach (var (name, key, ready) in new[] { ("Telegram", SocialStore.Telegram, Store.Current.TelegramReady), ("X", SocialStore.X, Store.Current.XReady) })
+    {
+        var st = Store.Status(key);
+        <div class="adm-stat">
+            <span>@name</span><b>@(ready ? st.Posted.ToString(CultureInfo.InvariantCulture) : "Kapalı")</b>
+            <small>@(st.LastError is { } e && (st.LastPostAt is null || st.LastErrorAt > st.LastPostAt) ? "Son hata: " + e : st.LastPostAt is { } t ? "son paylaşım " + Tsi(t) : ready ? "paylaşım bekleniyor" : "anahtar girilmedi ya da kapalı")</small>
+        </div>
+    }
+</section>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="social" OnValidSubmit="SaveAsync" class="adm-form" novalidate>
+        <DataAnnotationsValidator />
+        @if (_message is not null)
+        {
+            <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+        }
+
+        <h2 class="adm-h2">Telegram</h2>
+        <p class="adm-muted adm-note">Telegram'da &#64;BotFather ile bot oluşturun, botu kanalınıza yönetici olarak ekleyin. Kanal kimliği herkese açık kanalda <code>&#64;kanaladi</code>, gizli kanalda <code>-100</code> ile başlayan sayıdır.</p>
+        <label class="adm-switch">
+            <InputCheckbox @bind-Value="Input.TelegramEnabled" />
+            <span class="adm-switch-track" aria-hidden="true"></span>
+            <span><b>Telegram'a paylaş</b></span>
+        </label>
+        <label class="adm-field">
+            <span>Bot anahtarı (token) <small>@SecretState(Store.Saved.TelegramBotToken, "Social:Telegram:BotToken")</small></span>
+            <InputText type="password" @bind-Value="Input.TelegramBotToken" autocomplete="off" placeholder="Değiştirmek için yeni değeri girin" />
+        </label>
+        <label class="adm-field">
+            <span>Kanal kimliği</span>
+            <InputText @bind-Value="Input.TelegramChatId" autocomplete="off" placeholder="@("@kanaladi")" />
+        </label>
+
+        <h2 class="adm-h2">X</h2>
+        <p class="adm-muted adm-note">developer.x.com'da uygulama izinlerini "Read and Write" yapın ve kendi hesabınız için Access Token üretin. X API paylaşım başına ücretlidir; kullanımı geliştirici konsolundan takip edin.</p>
+        <label class="adm-switch">
+            <InputCheckbox @bind-Value="Input.XEnabled" />
+            <span class="adm-switch-track" aria-hidden="true"></span>
+            <span><b>X'e paylaş</b></span>
+        </label>
+        <label class="adm-field"><span>API Key <small>@SecretState(Store.Saved.XApiKey, "Social:X:ApiKey")</small></span><InputText type="password" @bind-Value="Input.XApiKey" autocomplete="off" /></label>
+        <label class="adm-field"><span>API Key Secret <small>@SecretState(Store.Saved.XApiSecret, "Social:X:ApiSecret")</small></span><InputText type="password" @bind-Value="Input.XApiSecret" autocomplete="off" /></label>
+        <label class="adm-field"><span>Access Token <small>@SecretState(Store.Saved.XAccessToken, "Social:X:AccessToken")</small></span><InputText type="password" @bind-Value="Input.XAccessToken" autocomplete="off" /></label>
+        <label class="adm-field"><span>Access Token Secret <small>@SecretState(Store.Saved.XAccessSecret, "Social:X:AccessSecret")</small></span><InputText type="password" @bind-Value="Input.XAccessSecret" autocomplete="off" /></label>
+
+        <h2 class="adm-h2">Ne paylaşılsın?</h2>
+        <div class="adm-grid2">
+            <label class="adm-field">
+                <span>Türkiye: en az büyüklük</span>
+                <InputNumber @bind-Value="Input.MinMagnitudeTurkey" step="0.5" min="3" max="7" />
+                <ValidationMessage For="() => Input.MinMagnitudeTurkey" class="adm-invalid" />
+            </label>
+            <label class="adm-field">
+                <span>Dünya: en az büyüklük</span>
+                <InputNumber @bind-Value="Input.MinMagnitudeWorld" step="0.5" min="5" max="9" />
+                <ValidationMessage For="() => Input.MinMagnitudeWorld" class="adm-invalid" />
+            </label>
+            <label class="adm-field">
+                <span>Saatte en fazla paylaşım <small>(büyük depremler sınırı aşar)</small></span>
+                <InputNumber @bind-Value="Input.MaxPostsPerHour" min="1" max="60" />
+                <ValidationMessage For="() => Input.MaxPostsPerHour" class="adm-invalid" />
+            </label>
+        </div>
+        <label class="adm-check"><InputCheckbox @bind-Value="Input.ClearKeys" /> Kayıtlı tüm anahtarları sil</label>
+
+        <div class="adm-actionbar">
+            <span class="adm-muted">Boş bıraktığınız anahtar alanları değişmez.</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+<section class="adm-card adm-narrow">
+    <h2 class="adm-h2">Bağlantıyı dene</h2>
+    <p class="adm-muted">Kaydettikten sonra deneme mesajı gönderin. X'teki deneme gönderisi herkese açık olur; isterseniz sonra silebilirsiniz.</p>
+    @if (_testMessage is not null)
+    {
+        <p class="adm-alert @(_testOk ? "adm-alert-ok" : "adm-alert-error")" role="status">@_testMessage</p>
+    }
+    <form method="post" @formname="social-test" @onsubmit="TestAsync" class="adm-inline-actions">
+        <AntiforgeryToken />
+        <button type="submit" name="channel" value="telegram" class="adm-btn adm-btn-ghost">Telegram'a deneme gönder</button>
+        <button type="submit" name="channel" value="x" class="adm-btn adm-btn-ghost">X'e deneme gönder</button>
+    </form>
+</section>
+
+@code {
+    public sealed class SocialInput
+    {
+        public bool TelegramEnabled { get; set; }
+        public string? TelegramBotToken { get; set; }
+        public string? TelegramChatId { get; set; }
+        public bool XEnabled { get; set; }
+        public string? XApiKey { get; set; }
+        public string? XApiSecret { get; set; }
+        public string? XAccessToken { get; set; }
+        public string? XAccessSecret { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(3.0, 7.0, ErrorMessage = "3 ile 7 arasında olmalı.")]
+        public double MinMagnitudeTurkey { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(5.0, 9.0, ErrorMessage = "5 ile 9 arasında olmalı.")]
+        public double MinMagnitudeWorld { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(1, 60, ErrorMessage = "1 ile 60 arasında olmalı.")]
+        public int MaxPostsPerHour { get; set; }
+
+        public bool ClearKeys { get; set; }
+    }
+
+    [SupplyParameterFromForm(FormName = "social")] public SocialInput? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "social-test", Name = "channel")] public string? Channel { get; set; }
+
+    private string? _message;
+    private bool _ok;
+    private string? _testMessage;
+    private bool _testOk;
+
+    protected override void OnInitialized()
+    {
+        var s = Store.Saved;
+        Input ??= new SocialInput
+        {
+            TelegramEnabled = s.TelegramEnabled,
+            TelegramChatId = s.TelegramChatId,
+            XEnabled = s.XEnabled,
+            MinMagnitudeTurkey = s.MinMagnitudeTurkey,
+            MinMagnitudeWorld = s.MinMagnitudeWorld,
+            MaxPostsPerHour = s.MaxPostsPerHour,
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        var old = Input!.ClearKeys ? new SocialSettings() : Store.Saved;
+        static string? Keep(string? entered, string? saved) => string.IsNullOrWhiteSpace(entered) ? saved : entered.Trim();
+        var next = new SocialSettings
+        {
+            TelegramEnabled = Input.TelegramEnabled,
+            TelegramBotToken = Keep(Input.TelegramBotToken, old.TelegramBotToken),
+            TelegramChatId = string.IsNullOrWhiteSpace(Input.TelegramChatId) ? null : Input.TelegramChatId.Trim(),
+            XEnabled = Input.XEnabled,
+            XApiKey = Keep(Input.XApiKey, old.XApiKey),
+            XApiSecret = Keep(Input.XApiSecret, old.XApiSecret),
+            XAccessToken = Keep(Input.XAccessToken, old.XAccessToken),
+            XAccessSecret = Keep(Input.XAccessSecret, old.XAccessSecret),
+            MinMagnitudeTurkey = Input.MinMagnitudeTurkey,
+            MinMagnitudeWorld = Input.MinMagnitudeWorld,
+            MaxPostsPerHour = Input.MaxPostsPerHour,
+        };
+        await Store.SaveAsync(next);
+
+        // Secrets never go back to the browser.
+        Input.TelegramBotToken = Input.XApiKey = Input.XApiSecret = Input.XAccessToken = Input.XAccessSecret = null;
+        Input.ClearKeys = false;
+        _ok = true;
+        var c = Store.Current;
+        _message = (c.TelegramReady, c.XReady) switch
+        {
+            (true, true) => "Kaydedildi. Telegram ve X paylaşımı açık.",
+            (true, false) => "Kaydedildi. Telegram paylaşımı açık" + (Input.XEnabled ? "; X için dört anahtarın hepsi gerekli." : "."),
+            (false, true) => "Kaydedildi. X paylaşımı açık" + (Input.TelegramEnabled ? "; Telegram için bot anahtarı ve kanal kimliği gerekli." : "."),
+            _ => Input.TelegramEnabled || Input.XEnabled ? "Kaydedildi, ancak eksik anahtar olduğu için paylaşım yapılmayacak." : "Kaydedildi. Paylaşım kapalı.",
+        };
+    }
+
+    private async Task TestAsync()
+    {
+        if (Channel is not (SocialStore.Telegram or SocialStore.X))
+        {
+            return;
+        }
+
+        var error = await Poster.TestAsync(Channel);
+        _testOk = error is null;
+        var name = Channel == SocialStore.X ? "X" : "Telegram";
+        _testMessage = error is null ? $"{name}: deneme mesajı gönderildi." : $"{name}: gönderilemedi ({error}).";
+    }
+
+    private string SecretState(string? saved, string configKey) =>
+        Store.FromConfig(configKey) ? "· ayar dosyasından geliyor" : string.IsNullOrEmpty(saved) ? "· girilmedi" : "· kayıtlı";
+
+    private static string Tsi(DateTimeOffset t) => t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+}

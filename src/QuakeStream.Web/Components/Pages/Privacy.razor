@@ -8,7 +8,7 @@
 </HeadContent>
 
 <main class="page prose">
-    <nav class="crumbs"><a href="/">← Canlı harita</a> <a class="lang" href="/en/privacy" hreflang="en" lang="en">English</a></nav>
+    <nav class="crumbs"><a href="/">← Canlı harita</a> <span class="header-tools"><a class="lang" href="/en/privacy" hreflang="en" lang="en">English</a> <QuakeStream.Web.Components.Shared.ThemeToggle Lang="tr" /></span></nav>
     <h1>Kişisel Verilerin İşlenmesine İlişkin Aydınlatma Metni</h1>
     <p class="sub">Son güncelleme: 20 Aralık 2026</p>
 
@@ -32,11 +32,26 @@
     </p>
     <p>Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız. Rızanızı dilediğiniz an "Konumu unut" düğmesiyle veya tarayıcı ayarlarından geri alabilirsiniz.</p>
 
-    <h3>b) Tarayıcı bildirimleri (isteğe bağlı)</h3>
+    <h3 id="bildirim">b) Bildirimler (isteğe bağlı)</h3>
     <p>
-        Bildirimleri ayrıca onaylayıp açarsanız, sayfa açık olduğu sürece seçtiğiniz eşiğin üzerindeki ve
-        yarıçap içindeki depremler için tarayıcınız bildirim gösterir. Bildirimler tarayıcınızda üretilir;
-        herhangi bir bildirim sunucusuna abonelik veya cihaz kimliği gönderilmez.
+        <b>Sayfa açıkken bildirim:</b> "Yakınımdaki depremler" bölümünde bildirimleri ayrıca onaylayıp açarsanız,
+        sayfa açık olduğu sürece seçtiğiniz eşiğin üzerindeki ve yarıçap içindeki depremler için tarayıcınız bildirim
+        gösterir. Bu bildirimler tarayıcınızda üretilir; sunucuya abonelik veya cihaz kimliği gönderilmez.
+    </p>
+    <p>
+        <b>Site kapalıyken bildirim (Web Push):</b> <a href="/bildirimler">Bildirimler</a> sayfasında ayrı onay kutusunu
+        işaretleyip "Bildirimleri aç" düğmesine basarsanız, tarayıcınızın bildirim hizmeti (tarayıcınıza göre Google,
+        Mozilla, Apple veya Microsoft) cihazınız için bir abonelik adresi ve şifreleme anahtarları oluşturur. Bunları ve
+        seçtiğiniz ayarları (bölge, varsa il, en az büyüklük, dil) ve onay zamanını yalnızca deprem bildirimi göndermek
+        amacıyla veritabanımızda saklarız. Adınız, e-postanız, konumunuz veya IP adresiniz bu kayda eklenmez.
+        Bildirim içeriği şifrelenerek tarayıcınızın bildirim hizmetine iletilir; bu hizmetlerin sunucuları yurt
+        dışında olabilir.
+    </p>
+    <p>
+        Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız; yurt dışına aktarım için KVKK m.9 kapsamında açık rızanız.
+        Saklama süresi: bildirimleri kapatana kadar. "Bildirimleri kapat" düğmesine bastığınızda, tarayıcı izni
+        geri alındığında veya bildirim hizmeti aboneliği geçersiz saydığında kayıt silinir. Bildirimler ticari ileti
+        değildir; reklam veya tanıtım içermez.
     </p>
 
     <h3>c) Teknik kayıtlar</h3>
@@ -50,6 +65,9 @@
     <h3 id="cerezler">d) Çerezler ve Google Analytics</h3>
     <p>
         Sayfanın çalışması için zorunlu teknik çerezler (ör. form güvenliği) ve çerez tercihinizin tarayıcınızda saklanması her zaman kullanılır.
+        Harita filtrelerini değiştirdiğinizde, sayfa bir dahaki açılışta aynı filtrelerle gelsin diye seçiminiz (zaman aralığı, büyüklük, ülke,
+        derinlik, il) <code>qs-filtre</code> adlı bir tercih çerezinde bir yıl saklanır; kimliğinizi içermez ve yalnızca bu siteye gönderilir.
+        "Filtreleri sıfırla" düğmesi çerezi siler.
         Reklam çerezi kullanılmaz.
     </p>
     <p>
@@ -70,7 +88,8 @@
         Harita altlıkları OpenStreetMap ve (yapılandırılmışsa) CARTO sunucularından yüklenir. Bu yüklemeler
         sırasında tarayıcınız bu hizmetlere, yurt dışındaki sunucular dahil,
         doğrudan bağlanır ve IP adresiniz bu hizmetlerce görülebilir. Konum bilginiz bu hizmetlere gönderilmez.
-        Rıza vermeniz halinde analiz verileri Google'a (yukarıdaki d bendi) aktarılır.
+        Rıza vermeniz halinde analiz verileri Google'a (yukarıdaki d bendi), site kapalıyken bildirim almayı seçtiyseniz
+        bildirim içeriği tarayıcınızın bildirim hizmetine (yukarıdaki b bendi) aktarılır.
     </p>
 
     <h2>4. Haklarınız</h2>

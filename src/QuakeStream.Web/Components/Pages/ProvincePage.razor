@@ -1,0 +1,181 @@
+@page "/il/{Slug}"
+@page "/en/province/{Slug}"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IServiceProvider Services
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* One static page per province: what people search for after feeling a quake ("Malatya deprem"). *@
+
+@if (_province is not null)
+{
+    var p = _province;
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        @if (_quakes.Count == 0)
+        {
+            <meta name="robots" content="noindex, follow" />
+        }
+        <link rel="canonical" href="@(_baseUrl + Provinces.PagePath(p, _lang))" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + Provinces.PagePath(p, L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + Provinces.PagePath(p, L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Provinces.PagePath(p, L10n.Tr))" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="QuakeStream" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@(_baseUrl + Provinces.PagePath(p, _lang))" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta name="twitter:card" content="summary_large_image" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+    </HeadContent>
+
+    <main class="page province-page">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span><a href="@L10n.HomePath(_lang)">@T("back")</a> <span class="crumb-sep">/</span> <a href="@Provinces.IndexPath(_lang)">@T("prov.all")</a></span>
+            <span class="header-tools">
+                <a class="lang" href="@Provinces.PagePath(p, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+
+        <h1>@L10n.T(_lang, "prov.h1", p.Name)</h1>
+        <p class="sub">@T("prov.sub")</p>
+
+        <dl class="facts">
+            <div><dt>@T("prov.count30")</dt><dd>@_last30.Count</dd></div>
+            <div><dt>@T("prov.count4")</dt><dd>@_last30.Count(q => q.Magnitude >= 4)</dd></div>
+            <div>
+                <dt>@T("prov.strongest")</dt>
+                <dd>@if (_strongest is { } s) { <a href="@L10n.QuakePath(s, _lang)">M@(s.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)), @L10n.LocalTime(s.OccurredAt, _lang).ToString("d MMM", Culture)</a> } else { <text>–</text> }</dd>
+            </div>
+            <div>
+                <dt>@T("prov.last")</dt>
+                <dd>@if (_quakes.FirstOrDefault() is { } l) { <a href="@L10n.QuakePath(l, _lang)">@L10n.LocalTime(l.OccurredAt, _lang).ToString("d MMM HH:mm", Culture)</a> } else { <text>–</text> }</dd>
+            </div>
+        </dl>
+
+        @* Same chart drawn for wide and narrow screens, so its labels stay readable on both. *@
+        <BarChart Title="@T("prov.chart")" Items="_daily" Lang="@_lang" LabelEvery="7" Width="620" Class="chart-wide" />
+        <BarChart Title="@T("prov.chart")" Items="_daily" Lang="@_lang" LabelEvery="7" Class="chart-narrow" />
+
+        <p><a class="btn" href="@MapLink(p)">@T("prov.map")</a></p>
+
+        <section>
+            <h2>@T("prov.latest")</h2>
+            @if (_quakes.Count == 0)
+            {
+                <p class="sub">@T("prov.none")</p>
+            }
+            else
+            {
+                <p class="sub">@T("prov.latestsub")</p>
+                <ol class="list">
+                    @foreach (var q in _quakes.Take(ListSize))
+                    {
+                        <li class="sev-@q.Severity.ToString().ToLowerInvariant()">
+                            <a href="@L10n.QuakePath(q, _lang)">
+                                <span class="mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                <span class="where">@L10n.Place(q, _lang)</span>
+                                <span class="when">@L10n.LocalTime(q.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture) · @q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+                @if (_quakes.Count > ListSize)
+                {
+                    <p class="sub">@L10n.T(_lang, "prov.more", _quakes.Count - ListSize)</p>
+                }
+            }
+        </section>
+
+        <p class="disclaimer">@T("detail.disclaimer")</p>
+    </main>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private const int ListSize = 50;
+    private string _lang = L10n.Tr;
+    private Provinces.Province? _province;
+    private IReadOnlyList<Earthquake> _quakes = [];
+    private List<Earthquake> _last30 = [];
+    private Earthquake? _strongest;
+    private List<BarChart.Bar> _daily = [];
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _province = Provinces.Find(Slug);
+        if (_province is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+
+        if (_province.Slug != Slug)
+        {
+            // One address per province ("/il/Kahramanmaraş" → "/il/kahramanmaras").
+            Nav.NavigateTo(Provinces.PagePath(_province, _lang), forceLoad: true);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var query = new QuakeQuery { Province = _province.Name, From = now.AddDays(-90), Limit = QuakeQuery.MaxLimit };
+        var all = Services.GetService<QuakeQueryService>() is { } service
+            ? await service.QueryAsync(query)
+            : query.Apply(Feed.Snapshot());
+        // USGS names some Turkish places too; only events placed in Türkiye count for a province.
+        _quakes = all.Where(q => q.Country is null or "TR").ToList();
+        _last30 = _quakes.Where(q => q.OccurredAt >= now.AddDays(-30)).ToList();
+        _strongest = _quakes.OrderByDescending(q => q.Magnitude).ThenByDescending(q => q.OccurredAt).FirstOrDefault();
+
+        var today = L10n.LocalTime(now, _lang).Date;
+        _daily = Enumerable.Range(0, 30).Select(i =>
+        {
+            var day = today.AddDays(i - 29);
+            var count = _last30.Count(q => L10n.LocalTime(q.OccurredAt, _lang).Date == day);
+            return new BarChart.Bar(day.ToString("d MMM", Culture), count, $"{day.ToString("d MMMM", Culture)}: {count}");
+        }).ToList();
+
+        _title = L10n.T(_lang, "prov.title", _province.Name);
+        _description = _strongest is { } s
+            ? L10n.T(_lang, "prov.description", _province.Name, _quakes.Count,
+                $"M{s.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)} ({L10n.LocalTime(s.OccurredAt, _lang).ToString("d MMMM yyyy", Culture)})")
+            : L10n.T(_lang, "prov.description.none", _province.Name);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+    }
+
+    private string MapLink(Provinces.Province p) =>
+        $"{(_lang == L10n.En ? "/en" : "/")}?aralik=30d&il={Uri.EscapeDataString(p.Slug)}";
+
+    private string JsonLd() => JsonSerializer.Serialize(new Dictionary<string, object>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "BreadcrumbList",
+        ["itemListElement"] = new object[]
+        {
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = "QuakeStream", ["item"] = _baseUrl + L10n.HomePath(_lang) },
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("prov.all"), ["item"] = _baseUrl + Provinces.IndexPath(_lang) },
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = L10n.T(_lang, "prov.h1", _province!.Name), ["item"] = _baseUrl + Provinces.PagePath(_province, _lang) },
+        },
+    }).Replace("</", "<\\/");
+}

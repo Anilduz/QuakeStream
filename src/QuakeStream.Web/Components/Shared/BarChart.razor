@@ -2,7 +2,7 @@
    hover target with a tooltip, and a visually hidden table for screen readers. *@
 @using System.Globalization
 
-<figure class="chart">
+<figure class="chart @Class">
     <figcaption>@Title</figcaption>
     @if (Items.Count == 0 || Max == 0)
     {
@@ -49,7 +49,9 @@
     [Parameter] public int LabelEvery { get; set; } = 1;
     [Parameter] public string Lang { get; set; } = "tr";
 
-    private const double Width = 300;
+    /// <summary>Drawing width in SVG units; wider charts keep labels small on wide screens.</summary>
+    [Parameter] public double Width { get; set; } = 300;
+    [Parameter] public string? Class { get; set; }
     private const double Height = 110;
     private const double Baseline = 92;
     private const double PlotHeight = 78;

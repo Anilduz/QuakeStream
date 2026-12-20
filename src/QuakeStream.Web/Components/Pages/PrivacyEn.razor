@@ -8,7 +8,7 @@
 </HeadContent>
 
 <main class="page prose">
-    <nav class="crumbs"><a href="/en">← Live map</a> <a class="lang" href="/aydinlatma-metni" hreflang="tr" lang="tr">Türkçe</a></nav>
+    <nav class="crumbs"><a href="/en">← Live map</a> <span class="header-tools"><a class="lang" href="/aydinlatma-metni" hreflang="tr" lang="tr">Türkçe</a> <QuakeStream.Web.Components.Shared.ThemeToggle Lang="en" /></span></nav>
     <h1>Privacy notice</h1>
     <p class="sub">Last updated: 20 December 2026 · The Turkish version is the binding one.</p>
 
@@ -30,11 +30,24 @@
     </p>
     <p>Legal basis: your explicit consent (KVKK art. 5/1). You can withdraw it at any time with "Forget location" or in your browser settings.</p>
 
-    <h3>b) Browser notifications (optional)</h3>
+    <h3 id="bildirim">b) Notifications (optional)</h3>
     <p>
-        If you separately agree and turn them on, your browser shows a notification for earthquakes above your
-        threshold within your radius while the page is open. Notifications are created in your browser; no push
-        subscription or device identifier is sent anywhere.
+        <b>While the page is open:</b> if you separately agree and turn them on in "Earthquakes near me", your browser
+        shows a notification for earthquakes above your threshold within your radius while the page is open. These are
+        created in your browser; no subscription or device identifier is sent to the server.
+    </p>
+    <p>
+        <b>While the site is closed (Web Push):</b> if you tick the separate consent box on the <a href="/en/notifications">Alerts</a>
+        page and press "Turn on alerts", your browser's push service (Google, Mozilla, Apple or Microsoft, depending on
+        your browser) creates a subscription address and encryption keys for your device. We store these, your chosen
+        settings (region, province if any, minimum magnitude, language) and the time of consent in our database, only to
+        send earthquake alerts. Your name, e-mail, location or IP address are not added to this record. Alerts are
+        encrypted and passed to your browser's push service, whose servers may be abroad.
+    </p>
+    <p>
+        Legal basis: your explicit consent (KVKK art. 5/1) and, for the transfer abroad, your explicit consent under KVKK art. 9.
+        Retention: until you turn alerts off. The record is deleted when you press "Turn off alerts", revoke the browser
+        permission, or the push service reports the subscription as expired. Alerts are not commercial messages and carry no advertising.
     </p>
 
     <h3>c) Technical logs</h3>
@@ -45,7 +58,10 @@
     </p>
 
     <h3 id="cerezler">d) Cookies and Google Analytics</h3>
-    <p>Technical cookies needed for the page to work (such as form security) and storing your cookie choice in your browser are always used. No advertising cookies are used.</p>
+    <p>Technical cookies needed for the page to work (such as form security) and storing your cookie choice in your browser are always used. No advertising cookies are used.    When you change the map filters, your choice (time range, magnitude, country, depth, province) is kept for a year in a
+        preference cookie named <code>qs-filtre</code> so the page opens with it next time; it holds no identifier and is only sent to this site.
+        "Reset filters" deletes it.
+    </p>
     <p>
         Only with your <b>explicit consent</b> ("Accept" or the Analytics option in the cookie window) are Google Tag Manager and Google Analytics 4 loaded,
         to measure how the Site is used. Then the pages you view, visit time, device and browser type, approximate location (country/city from your IP address)
@@ -61,7 +77,8 @@
     <p>
         Map tiles are loaded from OpenStreetMap and, if configured, CARTO servers. Your browser connects to these services
         directly, including servers abroad, and they can see your IP address. Your location is not sent to them.
-        If you consent, analytics data is transferred to Google (section d above).
+        If you consent, analytics data is transferred to Google (section d above), and if you turned on alerts while the site is closed,
+        alert content is passed to your browser's push service (section b above).
     </p>
 
     <h2>4. Your rights</h2>
