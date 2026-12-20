@@ -113,7 +113,7 @@ public sealed partial class IngestionWorker(
             await PersistAsync(changed, cancellationToken);
             var changes = changed.Count;
             _lastSuccess = now;
-            _status.Succeeded(now, (source as FallbackEarthquakeSource)?.LastProvider ?? source.Name);
+            _status.Succeeded(now, (source as IProviderReport)?.LastProvider ?? source.Name);
             activity?.SetTag("quakestream.fetched", quakes.Count);
             activity?.SetTag("quakestream.changes", changes);
             LogPoll(quakes.Count, changes);

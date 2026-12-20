@@ -1,8 +1,11 @@
 @page "/deprem/{Provider}/{EventId}"
+@page "/en/earthquake/{Provider}/{EventId}"
 @using System.Globalization
+@using System.Text.Json
 @using QuakeStream.Core
 @using QuakeStream.Core.Hosting
 @using QuakeStream.Core.Querying
+@using QuakeStream.Web.Localization
 @using QuakeStream.Web.Services
 @inject QuakeFeed Feed
 @inject IServiceProvider Services
@@ -12,63 +15,72 @@
 
 @* Static server rendering: crawlers and link previews get the full page without JavaScript. *@
 
-@if (_quake is null)
-{
-    <PageTitle>Deprem bulunamadı · QuakeStream</PageTitle>
-    <HeadContent><meta name="robots" content="noindex" /></HeadContent>
-    <main class="page" data-enhance-nav="false">
-        <p><a href="/">← Canlı harita</a></p>
-        <h1>Deprem bulunamadı</h1>
-        <p>Bu deprem kaydı bulunamadı. Kaynak kaydı silmiş ya da numarası değişmiş olabilir.</p>
-    </main>
-}
-else
+@if (_quake is not null)
 {
     var q = _quake;
     <PageTitle>@_title</PageTitle>
     <HeadContent>
         <meta name="description" content="@_description" />
+        @if (q.Magnitude < 3)
+        {
+            @* Thousands of tiny events would be thin content; they stay reachable but out of the index. *@
+            <meta name="robots" content="noindex, follow" />
+        }
         <link rel="canonical" href="@_url" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + L10n.QuakePath(q, L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + L10n.QuakePath(q, L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + L10n.QuakePath(q, L10n.Tr))" />
         <meta property="og:type" content="article" />
         <meta property="og:site_name" content="QuakeStream" />
         <meta property="og:title" content="@_title" />
         <meta property="og:description" content="@_description" />
         <meta property="og:url" content="@_url" />
         <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
-        <meta property="og:locale" content="tr_TR" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta property="article:published_time" content="@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="@_title" />
         <meta name="twitter:description" content="@_description" />
         <meta name="geo.position" content="@($"{F(q.Latitude)};{F(q.Longitude)}")" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
     </HeadContent>
 
     <main class="page" data-enhance-nav="false">
-        <p><a href="/">← Canlı harita</a></p>
+        <nav class="crumbs" aria-label="breadcrumb">
+            <a href="@L10n.HomePath(_lang)">@T("back")</a>
+            <a class="lang" href="@L10n.QuakePath(q, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+        </nav>
         <article class="quake-card sev-@q.Severity.ToString().ToLowerInvariant()">
             <header>
                 <span class="mag big">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
                 <div>
-                    <h1>@q.Location</h1>
-                    <p class="sub">@QuakeText.ToTurkeyTime(q.OccurredAt).ToString("d MMMM yyyy, HH:mm:ss", Tr) (TSİ)</p>
+                    <h1>@L10n.Place(q, _lang)</h1>
+                    <p class="sub"><time datetime="@q.OccurredAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)">@L10n.LocalTime(q.OccurredAt, _lang).ToString("d MMMM yyyy, HH:mm:ss", Culture) (@L10n.TimeZoneLabel(_lang))</time></p>
                 </div>
             </header>
 
+            <p class="lead">@_description</p>
+
             <dl class="facts">
-                <div><dt>Büyüklük</dt><dd>@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture) (@q.MagnitudeType)</dd></div>
-                <div><dt>Derinlik</dt><dd>@q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</dd></div>
-                <div><dt>Koordinat</dt><dd>@F(q.Latitude), @F(q.Longitude)</dd></div>
-                <div><dt>İl</dt><dd>@(QuakeText.ProvinceOf(q) ?? "–")</dd></div>
-                <div><dt>Kaynak</dt><dd>@q.Provider</dd></div>
-                <div><dt>Zaman (UTC)</dt><dd>@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</dd></div>
+                <div><dt>@T("detail.magnitude")</dt><dd>@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture) (@q.MagnitudeType)</dd></div>
+                <div><dt>@T("detail.depth")</dt><dd>@q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</dd></div>
+                <div><dt>@T("detail.coords")</dt><dd>@F(q.Latitude), @F(q.Longitude)</dd></div>
+                @if (QuakeText.ProvinceOf(q) is { } province && q.Country is null or "TR")
+                {
+                    <div><dt>@T("detail.province")</dt><dd>@province</dd></div>
+                }
+                <div><dt>@T("detail.country")</dt><dd>@(q.Country is null ? "–" : Countries.Name(q.Country, _lang))</dd></div>
+                <div><dt>@T("detail.source")</dt><dd>@q.Provider</dd></div>
+                <div><dt>@T("detail.utc")</dt><dd>@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</dd></div>
             </dl>
 
             <div id="quake-map" class="mini-map" data-lat="@F(q.Latitude)" data-lon="@F(q.Longitude)" data-mag="@F(q.Magnitude)"
                  data-tiles="@MapSettings.Value.TileUrl" data-attribution="@MapSettings.Value.Attribution"
-                 data-darken="@(MapSettings.Value.DarkenTiles ? "true" : "false")" role="img" aria-label="Depremin konumu haritada"></div>
+                 data-darken="@(MapSettings.Value.DarkenTiles ? "true" : "false")" role="img" aria-label="@T("detail.mapalt")"></div>
 
-            <div class="share-bar" data-url="@_url" data-title="@_title">
-                <button type="button" class="btn" data-share="native" hidden>Paylaş</button>
-                <button type="button" class="btn ghost" data-share="copy">Bağlantıyı kopyala</button>
+            <div class="share-bar" data-url="@_url" data-title="@_title" data-copied="@T("share.copied")">
+                <button type="button" class="btn" data-share="native" hidden>@T("share")</button>
+                <button type="button" class="btn ghost" data-share="copy">@T("share.copy")</button>
                 <a class="btn ghost" href="@($"https://wa.me/?text={Uri.EscapeDataString(_title + " " + _url)}")" target="_blank" rel="noopener">WhatsApp</a>
                 <a class="btn ghost" href="@($"https://x.com/intent/post?text={Uri.EscapeDataString(_title)}&url={Uri.EscapeDataString(_url)}")" target="_blank" rel="noopener">X</a>
                 <a class="btn ghost" href="@($"https://t.me/share/url?url={Uri.EscapeDataString(_url)}&text={Uri.EscapeDataString(_title)}")" target="_blank" rel="noopener">Telegram</a>
@@ -79,16 +91,16 @@ else
         @if (_nearby.Count > 0)
         {
             <section>
-                <h2>Yakın bölgedeki diğer depremler</h2>
-                <p class="sub">50 km içinde, son 30 gün</p>
+                <h2>@T("detail.nearby")</h2>
+                <p class="sub">@T("detail.nearbysub")</p>
                 <ol class="list">
                     @foreach (var (n, km) in _nearby)
                     {
                         <li class="sev-@n.Severity.ToString().ToLowerInvariant()">
-                            <a href="@QuakeText.PathFor(n)">
+                            <a href="@L10n.QuakePath(n, _lang)">
                                 <span class="mag">@n.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
-                                <span class="where">@n.Location</span>
-                                <span class="when">@QuakeText.ToTurkeyTime(n.OccurredAt).ToString("dd.MM.yyyy HH:mm", Tr) · @km.ToString("0") km</span>
+                                <span class="where">@L10n.Place(n, _lang)</span>
+                                <span class="when">@L10n.LocalTime(n.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture) · @km.ToString("0") km</span>
                             </a>
                         </li>
                     }
@@ -96,18 +108,17 @@ else
             </section>
         }
 
-        <p class="disclaimer">Bilgilendirme amaçlıdır; erken uyarı sistemi değildir. Resmi açıklamalar için <a href="https://deprem.afad.gov.tr/" rel="noopener">AFAD</a>'ı takip edin.</p>
+        <p class="disclaimer">@T("detail.disclaimer")</p>
     </main>
     <script src="js/quakePage.js" defer></script>
 }
 
 @code {
-    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-
     [Parameter] public string Provider { get; set; } = "";
     [Parameter] public string EventId { get; set; } = "";
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
+    private string _lang = L10n.Tr;
     private Earthquake? _quake;
     private string _title = "";
     private string _description = "";
@@ -115,10 +126,13 @@ else
     private string _url = "";
     private List<(Earthquake Quake, double Km)> _nearby = [];
 
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
     private static string F(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
     protected override async Task OnInitializedAsync()
     {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
         var id = QuakeText.IdFromPath(Provider, EventId);
         _quake = Feed.Find(id);
         if (_quake is null && Services.GetService<QuakeQueryService>() is { } query)
@@ -130,15 +144,14 @@ else
         {
             // 404 with the site's "not found" page (Router.NotFoundPage).
             Nav.NotFound();
-
             return;
         }
 
         var q = _quake;
-        _title = string.Create(CultureInfo.InvariantCulture, $"M{q.Magnitude:0.0} deprem: {q.Location} · {QuakeText.ToTurkeyTime(q.OccurredAt).ToString("dd.MM.yyyy HH:mm", Tr)}");
-        _description = QuakeText.Describe(q);
+        _title = L10n.T(_lang, "detail.title", q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture), L10n.Place(q, _lang), L10n.LocalTime(q.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture));
+        _description = L10n.Describe(q, _lang);
         _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
-        _url = _baseUrl + QuakeText.PathFor(q);
+        _url = _baseUrl + L10n.QuakePath(q, _lang);
 
         var since = DateTimeOffset.UtcNow.AddDays(-30);
         _nearby = Feed.Snapshot()
@@ -148,4 +161,15 @@ else
             .Take(10)
             .ToList();
     }
+
+    private string JsonLd() => JsonSerializer.Serialize(new Dictionary<string, object>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "BreadcrumbList",
+        ["itemListElement"] = new object[]
+        {
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = "QuakeStream", ["item"] = _baseUrl + L10n.HomePath(_lang) },
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = _title, ["item"] = _url },
+        },
+    }).Replace("</", "<\\/");
 }

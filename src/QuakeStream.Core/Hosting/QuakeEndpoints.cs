@@ -56,7 +56,7 @@ public static class QuakeEndpoints
                 await service.QueryAsync(filter.ToQuery(), ct))
             .WithName("GetRecentQuakes")
             .WithSummary("Earthquakes matching the filter, newest first.")
-            .WithDescription("Filters: limit (1-2000), minMagnitude, maxMagnitude, from, to (ISO 8601), hours (last N hours), province, minDepth, maxDepth.");
+            .WithDescription("Filters: limit (1-2000), minMagnitude, maxMagnitude, from, to (ISO 8601), hours (last N hours), country (ISO 3166-1 alpha-2), province, minDepth, maxDepth.");
 
         quakes.MapGet("/{id}", async (QuakeQueryService service, string id, CancellationToken ct) =>
                 await service.FindAsync(id, ct) is { } quake ? Results.Ok(quake) : Results.NotFound())
@@ -86,14 +86,14 @@ public static class QuakeEndpoints
             .RequireRateLimiting(PublicPolicy)
             .CacheOutput(PublicPolicy);
 
-        app.MapGet("/feed.xml", async (HttpContext http, QuakeQueryService service, IConfiguration config, double? minMagnitude, CancellationToken ct) =>
+        app.MapGet("/feed.xml", async (HttpContext http, QuakeQueryService service, IConfiguration config, double? minMagnitude, string? country, string? lang, CancellationToken ct) =>
             {
-                var items = await service.QueryAsync(new QuakeQuery { MinMagnitude = minMagnitude ?? 3.0, Limit = 50 }, ct);
-                return Results.Text(ToRss(items, BaseUrl(http, config), minMagnitude ?? 3.0), "application/rss+xml", Encoding.UTF8);
+                var items = await service.QueryAsync(new QuakeQuery { MinMagnitude = minMagnitude ?? 3.0, Country = country, Limit = 50 }, ct);
+                return Results.Text(ToRss(items, BaseUrl(http, config), minMagnitude ?? 3.0, lang == "en" ? "en" : "tr"), "application/rss+xml", Encoding.UTF8);
             })
             .WithTags("Feeds")
             .WithName("GetRssFeed")
-            .WithSummary("RSS 2.0 feed of the latest 50 events (minMagnitude defaults to 3.0).")
+            .WithSummary("RSS 2.0 feed of the latest 50 events. minMagnitude (default 3.0), country (ISO code), lang (tr or en).")
             .RequireCors(PublicPolicy)
             .RequireRateLimiting(PublicPolicy)
             .CacheOutput(PublicPolicy);
@@ -155,14 +155,21 @@ public static class QuakeEndpoints
             properties = new
             {
                 q.Id, q.Provider, q.OccurredAt, q.Magnitude, q.MagnitudeType, q.DepthKm, q.Location,
-                Province = QuakeText.ProvinceOf(q), q.District, Severity = q.Severity.ToString(), Url = QuakeText.PathFor(q),
+                Province = QuakeText.ProvinceOf(q), q.District, q.Country, Severity = q.Severity.ToString(), Url = QuakeText.PathFor(q),
             },
         });
         return JsonSerializer.Serialize(new { type = "FeatureCollection", features }, JsonSerializerOptions.Web);
     }
 
-    internal static string ToRss(IReadOnlyList<Earthquake> quakes, string baseUrl, double minMagnitude)
+    internal static string ToRss(IReadOnlyList<Earthquake> quakes, string baseUrl, double minMagnitude, string lang = "tr")
     {
+        var en = lang == "en";
+        string Link(Earthquake q) => baseUrl + (en ? "/en/earthquake" + QuakeText.PathFor(q)["/deprem".Length..] : QuakeText.PathFor(q));
+        string Place(Earthquake q) => q.Country is { } c && c != "TR" && !q.Location.Contains(Countries.Name(c, "en"), StringComparison.OrdinalIgnoreCase)
+            ? $"{q.Location} · {Countries.Name(c, lang)}" : q.Location;
+        string Describe(Earthquake q) => en
+            ? string.Create(CultureInfo.InvariantCulture, $"Magnitude {q.Magnitude:0.0} ({q.MagnitudeType}) earthquake at {q.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC, {Place(q)}, depth {q.DepthKm:0.#} km. Source: {q.Provider}.")
+            : QuakeText.Describe(q);
         var sb = new StringBuilder();
         using (var w = XmlWriter.Create(sb, new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8 }))
         {
@@ -172,10 +179,12 @@ public static class QuakeEndpoints
             w.WriteAttributeString("xmlns", "atom", null, "http://www.w3.org/2005/Atom");
             w.WriteAttributeString("xmlns", "georss", null, "http://www.georss.org/georss");
             w.WriteStartElement("channel");
-            w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"QuakeStream · M{minMagnitude:0.0}+ depremler"));
-            w.WriteElementString("link", baseUrl + "/");
-            w.WriteElementString("description", "Türkiye ve çevresindeki son depremler (AFAD, Kandilli, USGS). Bilgilendirme amaçlıdır.");
-            w.WriteElementString("language", "tr");
+            w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"QuakeStream · M{minMagnitude:0.0}+ {(en ? "earthquakes" : "depremler")}"));
+            w.WriteElementString("link", baseUrl + (en ? "/en" : "/"));
+            w.WriteElementString("description", en
+                ? "Latest earthquakes in Türkiye and around the world (AFAD, Kandilli, USGS). For information only."
+                : "Türkiye ve dünyadaki son depremler (AFAD, Kandilli, USGS). Bilgilendirme amaçlıdır.");
+            w.WriteElementString("language", lang);
             w.WriteElementString("ttl", "5");
             if (quakes.Count > 0)
             {
@@ -183,7 +192,7 @@ public static class QuakeEndpoints
             }
 
             w.WriteStartElement("atom", "link", "http://www.w3.org/2005/Atom");
-            w.WriteAttributeString("href", string.Create(CultureInfo.InvariantCulture, $"{baseUrl}/feed.xml?minMagnitude={minMagnitude}"));
+            w.WriteAttributeString("href", string.Create(CultureInfo.InvariantCulture, $"{baseUrl}/feed.xml?minMagnitude={minMagnitude}{(en ? "&lang=en" : "")}"));
             w.WriteAttributeString("rel", "self");
             w.WriteAttributeString("type", "application/rss+xml");
             w.WriteEndElement();
@@ -191,14 +200,14 @@ public static class QuakeEndpoints
             foreach (var q in quakes)
             {
                 w.WriteStartElement("item");
-                w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"M{q.Magnitude:0.0} · {q.Location}"));
-                w.WriteElementString("link", baseUrl + QuakeText.PathFor(q));
+                w.WriteElementString("title", string.Create(CultureInfo.InvariantCulture, $"M{q.Magnitude:0.0} · {Place(q)}"));
+                w.WriteElementString("link", Link(q));
                 w.WriteStartElement("guid");
                 w.WriteAttributeString("isPermaLink", "false");
                 w.WriteString(q.Id);
                 w.WriteEndElement();
                 w.WriteElementString("pubDate", q.OccurredAt.ToString("R", CultureInfo.InvariantCulture));
-                w.WriteElementString("description", QuakeText.Describe(q));
+                w.WriteElementString("description", Describe(q));
                 w.WriteElementString("georss", "point", "http://www.georss.org/georss",
                     string.Create(CultureInfo.InvariantCulture, $"{q.Latitude} {q.Longitude}"));
                 w.WriteEndElement();
@@ -223,6 +232,7 @@ public sealed record QuakeFilter(
     DateTimeOffset? To,
     int? Hours,
     string? Province,
+    string? Country,
     double? MinDepth,
     double? MaxDepth)
 {
@@ -234,6 +244,7 @@ public sealed record QuakeFilter(
         From = From ?? (Hours is > 0 and <= 24 * 366 ? DateTimeOffset.UtcNow.AddHours(-Hours.Value) : null),
         To = To,
         Province = Province,
+        Country = Country,
         MinDepthKm = MinDepth,
         MaxDepthKm = MaxDepth,
     };

@@ -99,7 +99,12 @@ public sealed partial class KandilliEarthquakeSource(HttpClient http, IOptions<K
             }
 
             var quake = new Earthquake(id, "Kandilli", occurredAt, magnitude, type, depth, lat, lon, place);
-            result.Add(quake with { Province = QuakeText.ProvinceOf(quake) });
+            // "(BALIKESIR)" is a Turkish province, "(YUNANISTAN)" a neighbouring country; sea areas have neither.
+            var inParentheses = QuakeText.ProvinceOf(quake);
+            var foreign = Countries.FromName(inParentheses) is { } code && code != "TR" ? code : null;
+            result.Add(foreign is not null
+                ? quake with { Country = foreign }
+                : quake with { Province = inParentheses, Country = inParentheses is null ? null : "TR" });
         }
 
         return result;

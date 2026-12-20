@@ -1,0 +1,152 @@
+using System.Globalization;
+using QuakeStream.Core;
+using QuakeStream.Core.Querying;
+
+namespace QuakeStream.Web.Localization;
+
+/// <summary>
+/// Turkish (default, at "/") and English (at "/en") texts and addresses. Two languages don't
+/// justify resx files; one table keeps both translations of a string side by side.
+/// </summary>
+public static class L10n
+{
+    public const string Tr = "tr";
+    public const string En = "en";
+
+    public static readonly CultureInfo TrCulture = CultureInfo.GetCultureInfo("tr-TR");
+    public static readonly CultureInfo EnCulture = CultureInfo.GetCultureInfo("en-GB");
+
+    public static CultureInfo Culture(string lang) => lang == En ? EnCulture : TrCulture;
+
+    /// <summary>Language of a site-relative path: "/en" and "/en/..." are English, everything else Turkish.</summary>
+    public static string FromPath(string? path) =>
+        path is not null && (path.Equals("/en", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/en/", StringComparison.OrdinalIgnoreCase)) ? En : Tr;
+
+    public static string HomePath(string lang) => lang == En ? "/en" : "/";
+
+    public static string PrivacyPath(string lang) => lang == En ? "/en/privacy" : "/aydinlatma-metni";
+
+    public static string QuakePath(Earthquake q, string lang) => QuakePath(q.Id, lang);
+
+    public static string QuakePath(string id, string lang) =>
+        lang == En ? "/en/earthquake" + QuakeText.PathFor(id)["/deprem".Length..] : QuakeText.PathFor(id);
+
+    /// <summary>Turkish pages show Türkiye time (UTC+3); English pages show UTC, as world feeds do.</summary>
+    public static DateTimeOffset LocalTime(DateTimeOffset t, string lang) => lang == En ? t.ToUniversalTime() : QuakeText.ToTurkeyTime(t);
+
+    public static string TimeZoneLabel(string lang) => lang == En ? "UTC" : "TSİ";
+
+    public static string Place(Earthquake q, string lang)
+    {
+        if (q.Country is null || q.Country == "TR" || q.Location.Contains(Countries.Name(q.Country, "en"), StringComparison.OrdinalIgnoreCase)
+            || q.Location.Contains(Countries.Name(q.Country, "tr"), StringComparison.OrdinalIgnoreCase))
+        {
+            return q.Location;
+        }
+
+        return $"{q.Location} · {Countries.Name(q.Country, lang)}";
+    }
+
+    public static string Describe(Earthquake q, string lang)
+    {
+        var c = Culture(lang);
+        var t = LocalTime(q.OccurredAt, lang);
+        return lang == En
+            ? string.Format(CultureInfo.InvariantCulture, "Magnitude {0:0.0} ({1}) earthquake at {2:dd MMM yyyy HH:mm:ss} UTC, {3}, depth {4:0.#} km. Source: {5}.", q.Magnitude, q.MagnitudeType, t, Place(q, lang), q.DepthKm, q.Provider)
+            : QuakeText.Describe(q) + (q.Country is { } cc && cc != "TR" ? $" Ülke: {Countries.Name(cc, "tr")}." : "");
+    }
+
+    public static string T(string lang, string key) =>
+        Texts.TryGetValue(key, out var t) ? (lang == En ? t.En : t.Tr) : key;
+
+    public static string T(string lang, string key, params object[] args) => string.Format(Culture(lang), T(lang, key), args);
+
+    private static readonly Dictionary<string, (string Tr, string En)> Texts = new(StringComparer.Ordinal)
+    {
+        ["app.tagline"] = ("Canlı deprem haritası", "Live earthquake map"),
+        ["app.title"] = ("QuakeStream · Canlı deprem haritası: Türkiye ve dünya", "QuakeStream · Live earthquake map: Türkiye and the world"),
+        ["app.description"] = ("Türkiye ve dünyadaki depremleri canlı harita üzerinde takip edin. AFAD, Kandilli ve USGS verileri, ülke ve il filtreleri, grafikler ve yakınınızdaki depremler.",
+            "Follow earthquakes in Türkiye and around the world on a live map. AFAD, Kandilli and USGS data, country and province filters, charts and earthquakes near you."),
+        ["state.live"] = ("● canlı", "● live"),
+        ["state.reconnecting"] = ("yeniden bağlanıyor…", "reconnecting…"),
+        ["state.connecting"] = ("bağlanıyor…", "connecting…"),
+        ["stats.last24"] = ("son 24 saat", "last 24 hours"),
+        ["stats.strongest"] = ("en büyük (24s)", "strongest (24h)"),
+        ["stats.filtered"] = ("filtrede", "in filter"),
+        ["sheet.list"] = ("Liste · {0} deprem", "List · {0} earthquakes"),
+        ["sheet.map"] = ("Haritayı göster", "Show map"),
+        ["alert.new"] = ("Yeni deprem:", "New earthquake:"),
+        ["filters"] = ("Filtreler", "Filters"),
+        ["range"] = ("Zaman aralığı", "Time range"),
+        ["range.24h"] = ("24 saat", "24 hours"),
+        ["range.7d"] = ("7 gün", "7 days"),
+        ["range.30d"] = ("30 gün", "30 days"),
+        ["minmag"] = ("Min. büyüklük:", "Min. magnitude:"),
+        ["country"] = ("Ülke", "Country"),
+        ["country.all"] = ("Tüm dünya", "Whole world"),
+        ["country.sea"] = ("Deniz / okyanus", "Sea / ocean"),
+        ["depth"] = ("Derinlik", "Depth"),
+        ["depth.all"] = ("Tümü", "All"),
+        ["depth.shallow"] = ("0–10 km (sığ)", "0–10 km (shallow)"),
+        ["province"] = ("İl / bölge", "Province / region"),
+        ["all"] = ("Tümü", "All"),
+        ["heatmap"] = ("Yoğunluk haritası", "Density heatmap"),
+        ["charts"] = ("Grafikler", "Charts"),
+        ["chart.count"] = ("Deprem sayısı ({0})", "Earthquakes ({0})"),
+        ["chart.magnitude"] = ("Büyüklük dağılımı", "Magnitude distribution"),
+        ["chart.empty"] = ("Bu filtrede veri yok.", "No data for this filter."),
+        ["chart.range"] = ("Aralık", "Range"),
+        ["chart.countcol"] = ("Deprem sayısı", "Earthquakes"),
+        ["chart.bar"] = ("{0}: {1} deprem", "{0}: {1} earthquakes"),
+        ["near"] = ("Yakınımdaki depremler", "Earthquakes near me"),
+        ["near.note"] = ("Konumunuza göre mesafeyi gösterir. Konum tarayıcınızda yaklaşık 1 km'ye yuvarlanır, yalnızca bu sayfa açıkken kullanılır ve kaydedilmez. Ayrıntılar:",
+            "Shows distances from your location. Your location is rounded to about 1 km in your browser, used only while this page is open and never stored. Details:"),
+        ["near.consent"] = ("Konumumun yalnızca yakınımdaki depremleri göstermek için işlenmesine açık rıza veriyorum.",
+            "I explicitly consent to my location being processed only to show earthquakes near me."),
+        ["near.use"] = ("Konumumu kullan", "Use my location"),
+        ["near.locating"] = ("Konum alınıyor…", "Getting location…"),
+        ["near.radius"] = ("Yarıçap", "Radius"),
+        ["near.forget"] = ("Konumu unut", "Forget location"),
+        ["near.none"] = ("Bu filtrede {0} km içinde deprem yok.", "No earthquakes within {0} km for this filter."),
+        ["near.away"] = ("{0:0} km uzakta", "{0:0} km away"),
+        ["near.error"] = ("Konum alınamadı.", "Could not get your location."),
+        ["notify.consent"] = ("Bu sayfa açıkken yakınımdaki büyük depremler için tarayıcı bildirimi almak istiyorum.",
+            "I want browser notifications for strong earthquakes near me while this page is open."),
+        ["notify.threshold"] = ("Bildirim eşiği", "Notify from"),
+        ["notify.on"] = ("Bildirimleri aç", "Turn on notifications"),
+        ["notify.off"] = ("Bildirimleri kapat", "Turn off notifications"),
+        ["notify.enabled"] = ("Açık. Bu sayfa açık kaldıkça {0} km içindeki M{1}+ depremler bildirilir.", "On. While this page is open, M{1}+ earthquakes within {0} km are notified."),
+        ["notify.unsupported"] = ("Tarayıcınız bildirimleri desteklemiyor.", "Your browser does not support notifications."),
+        ["notify.denied"] = ("Bildirim izni verilmedi. Tarayıcı ayarlarından değiştirebilirsiniz.", "Notification permission was not granted. You can change it in your browser settings."),
+        ["notify.disabled"] = ("Bildirimler kapatıldı.", "Notifications turned off."),
+        ["list"] = ("Depremler", "Earthquakes"),
+        ["list.details"] = ("Ayrıntı ve paylaş", "Details and share"),
+        ["list.more"] = ("İlk 100 deprem listeleniyor; haritada {0} deprem var.", "Showing the first 100; {0} earthquakes are on the map."),
+        ["footer.data"] = ("Veri: AFAD ve Kandilli (Türkiye), USGS (dünya). Bilgilendirme amaçlıdır, resmi açıklamalar için AFAD'ı takip edin.",
+            "Data: AFAD and Kandilli (Türkiye), USGS (world). For information only; follow official agencies for guidance."),
+        ["privacy"] = ("Aydınlatma Metni", "Privacy notice"),
+        ["map"] = ("Deprem haritası", "Earthquake map"),
+        ["panel"] = ("Deprem listesi ve filtreler", "Earthquake list and filters"),
+        ["back"] = ("← Canlı harita", "← Live map"),
+        ["detail.magnitude"] = ("Büyüklük", "Magnitude"),
+        ["detail.depth"] = ("Derinlik", "Depth"),
+        ["detail.coords"] = ("Koordinat", "Coordinates"),
+        ["detail.province"] = ("İl", "Province"),
+        ["detail.country"] = ("Ülke", "Country"),
+        ["detail.source"] = ("Kaynak", "Source"),
+        ["detail.utc"] = ("Zaman (UTC)", "Time (UTC)"),
+        ["detail.mapalt"] = ("Depremin konumu haritada", "Location of the earthquake on a map"),
+        ["detail.title"] = ("M{0} deprem: {1} · {2}", "M{0} earthquake: {1} · {2}"),
+        ["detail.nearby"] = ("Yakın bölgedeki diğer depremler", "Other earthquakes nearby"),
+        ["detail.nearbysub"] = ("50 km içinde, son 30 gün", "Within 50 km, last 30 days"),
+        ["detail.disclaimer"] = ("Bilgilendirme amaçlıdır; erken uyarı sistemi değildir. Resmi açıklamalar için AFAD'ı takip edin.",
+            "For information only; this is not an early-warning system. Follow official agencies for guidance."),
+        ["share"] = ("Paylaş", "Share"),
+        ["share.copy"] = ("Bağlantıyı kopyala", "Copy link"),
+        ["share.copied"] = ("Bağlantı kopyalandı.", "Link copied."),
+        ["notfound.title"] = ("Sayfa bulunamadı", "Page not found"),
+        ["notfound.text"] = ("Aradığınız sayfa yok ya da taşınmış olabilir.", "The page you are looking for does not exist or has moved."),
+        ["lang.switch"] = ("English", "Türkçe"),
+        ["home"] = ("Ana sayfa", "Home"),
+    };
+}

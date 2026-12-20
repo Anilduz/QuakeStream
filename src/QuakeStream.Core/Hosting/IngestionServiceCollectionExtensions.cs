@@ -13,7 +13,7 @@ namespace QuakeStream.Core.Hosting;
 public static class IngestionServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers providers (AFAD, then Kandilli, then USGS), the store, the SQLite history,
+    /// Registers providers (AFAD with Kandilli fallback for Türkiye, USGS for the world), the store, the SQLite history,
     /// telemetry and the polling worker. The caller registers the <see cref="IQuakeNotifier"/>
     /// that decides where changes are pushed.
     /// </summary>
@@ -30,24 +30,31 @@ public static class IngestionServiceCollectionExtensions
         services.AddHttpClient<UsgsEarthquakeSource>();
         services.AddSingleton<IEarthquakeSource>(sp =>
         {
+            // Türkiye: AFAD, falling back to Kandilli. Rest of the world: USGS, in parallel.
             var kandilli = sp.GetRequiredService<IOptions<KandilliOptions>>().Value.Enabled;
-            IEarthquakeSource[] chain = kandilli
-                ? [sp.GetRequiredService<AfadEarthquakeSource>(), sp.GetRequiredService<KandilliEarthquakeSource>(), sp.GetRequiredService<UsgsEarthquakeSource>()]
-                : [sp.GetRequiredService<AfadEarthquakeSource>(), sp.GetRequiredService<UsgsEarthquakeSource>()];
-            return new FallbackEarthquakeSource(chain, sp.GetRequiredService<ILogger<FallbackEarthquakeSource>>());
+            IEarthquakeSource[] regional = kandilli
+                ? [sp.GetRequiredService<AfadEarthquakeSource>(), sp.GetRequiredService<KandilliEarthquakeSource>()]
+                : [sp.GetRequiredService<AfadEarthquakeSource>()];
+            return new CompositeEarthquakeSource(
+                new FallbackEarthquakeSource(regional, sp.GetRequiredService<ILogger<FallbackEarthquakeSource>>()),
+                sp.GetRequiredService<UsgsEarthquakeSource>(),
+                sp.GetRequiredService<ILogger<CompositeEarthquakeSource>>());
         });
 
-        services.AddSingleton<IQuakeRepository>(sp =>
+        services.AddSingleton(sp =>
         {
             var path = sp.GetRequiredService<IOptions<StorageOptions>>().Value.Path;
             if (string.IsNullOrWhiteSpace(path))
             {
-                return new NullQuakeRepository();
+                return new QuakeDatabase(null);
             }
 
             var root = sp.GetService<IHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory;
-            return new SqliteQuakeRepository(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
+            return new QuakeDatabase(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
         });
+        services.AddSingleton<IQuakeRepository>(sp => sp.GetRequiredService<QuakeDatabase>().Path is { } file
+            ? new SqliteQuakeRepository(file)
+            : new NullQuakeRepository());
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<EarthquakeStore>();

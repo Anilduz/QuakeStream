@@ -13,6 +13,9 @@ public sealed record QuakeQuery
     /// <summary>Province name in any casing ("Balıkesir", "BALIKESIR").</summary>
     public string? Province { get; init; }
 
+    /// <summary>ISO 3166-1 alpha-2 code, e.g. "TR".</summary>
+    public string? Country { get; init; }
+
     public int Limit { get; init; } = 200;
 
     public const int MaxLimit = 2000;
@@ -24,6 +27,7 @@ public sealed record QuakeQuery
         && (To is not { } to || q.OccurredAt <= to)
         && (MinDepthKm is not { } minDepth || q.DepthKm >= minDepth)
         && (MaxDepthKm is not { } maxDepth || q.DepthKm < maxDepth)
+        && (string.IsNullOrWhiteSpace(Country) || string.Equals(q.Country, Country, StringComparison.OrdinalIgnoreCase))
         && (string.IsNullOrWhiteSpace(Province) || QuakeText.Fold(QuakeText.ProvinceOf(q)) == QuakeText.Fold(Province));
 
     public IReadOnlyList<Earthquake> Apply(IEnumerable<Earthquake> quakes) =>

@@ -1,10 +1,21 @@
 @page "/bulunamadi"
+@using QuakeStream.Web.Localization
+@inject NavigationManager Nav
 
-<PageTitle>Sayfa bulunamadı · QuakeStream</PageTitle>
+<PageTitle>@L10n.T(Lang, "notfound.title") · QuakeStream</PageTitle>
 <HeadContent><meta name="robots" content="noindex" /></HeadContent>
 
 <main class="page">
-    <p><a href="/">← Canlı harita</a></p>
-    <h1>Sayfa bulunamadı</h1>
-    <p>Aradığınız sayfa yok ya da taşınmış olabilir.</p>
+    <p><a href="@L10n.HomePath(Lang)">@L10n.T(Lang, "back")</a></p>
+    <h1>@L10n.T(Lang, "notfound.title")</h1>
+    <p>@L10n.T(Lang, "notfound.text")</p>
 </main>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    // On a re-executed 404 the original address tells the language.
+    private string Lang => L10n.FromPath(
+        HttpContext?.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodeReExecuteFeature>()?.OriginalPath
+        ?? new Uri(Nav.Uri).AbsolutePath);
+}

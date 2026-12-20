@@ -47,6 +47,7 @@ public sealed class AfadEarthquakeSource(HttpClient http, IOptions<AfadOptions> 
         var result = new List<Earthquake>(root.GetArrayLength());
         foreach (var item in root.EnumerateArray())
         {
+            var province = item.GetFlexibleString("province");
             var id = item.GetFlexibleString("eventID");
             var date = item.GetFlexibleString("date");
             if (id is null || date is null
@@ -65,8 +66,10 @@ public sealed class AfadEarthquakeSource(HttpClient http, IOptions<AfadOptions> 
                 Latitude: item.GetFlexibleDouble("latitude"),
                 Longitude: item.GetFlexibleDouble("longitude"),
                 Location: item.GetFlexibleString("location") ?? "Unknown",
-                Province: item.GetFlexibleString("province"),
-                District: item.GetFlexibleString("district")));
+                Province: province,
+                District: item.GetFlexibleString("district"),
+                // AFAD sends "Türkiye", "Yunanistan", ... or null for sea areas; a province means Türkiye.
+                Country: Querying.Countries.FromName(item.GetFlexibleString("country")) ?? (province is null ? null : "TR")));
         }
 
         return result;

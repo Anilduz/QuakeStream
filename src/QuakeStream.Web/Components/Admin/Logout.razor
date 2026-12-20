@@ -1,0 +1,27 @@
+@page "/cms/cikis"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject NavigationManager Nav
+
+<PageTitle>Çıkış · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head"><h1>Çıkış</h1></div>
+<section class="adm-card adm-narrow">
+    <p>Oturumu kapatmak istiyor musunuz?</p>
+    <form method="post" @formname="logout" @onsubmit="SignOutAsync">
+        <AntiforgeryToken />
+        <button type="submit" class="adm-btn adm-btn-primary">Çıkış yap</button>
+        <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+    </form>
+</section>
+
+@code {
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+
+    private async Task SignOutAsync()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Nav.NavigateTo("/cms/giris");
+    }
+}

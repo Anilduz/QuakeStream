@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@* _Imports sets AdminLayout for this folder; a layout must not be its own layout. *@
+@layout QuakeStream.Web.Components.Layout.MainLayout
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="admin.css" />
+</HeadContent>
+
+<div class="adm-bare">
+    <main class="adm-card adm-login">
+        <a class="adm-brand adm-brand-dark" href="/">
+            <QuakeStream.Web.Components.Shared.Logo />
+            <span><b>QuakeStream</b><small>Yönetim paneli</small></span>
+        </a>
+        @Body
+    </main>
+    <p class="adm-bare-foot"><a href="/">← Siteye dön</a></p>
+</div>

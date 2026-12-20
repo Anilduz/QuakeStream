@@ -24,7 +24,7 @@
     bar.querySelector('[data-share="copy"]').addEventListener('click', async () => {
         try {
             await navigator.clipboard.writeText(url);
-            status.textContent = 'Bağlantı kopyalandı.';
+            status.textContent = bar.dataset.copied || 'OK';
         } catch {
             status.textContent = url;
         }

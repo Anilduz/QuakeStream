@@ -19,6 +19,7 @@ public sealed class HomeTests : BunitContext
         _map.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton(_feed);
         Services.AddSingleton(Options.Create(new MapOptions()));
+        Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         _feed.Load([
             Quake("afad:1", 4.6, "Sındırgı (Balıkesir)", "Balıkesir", depth: 8, hoursAgo: 1),
             Quake("afad:2", 2.4, "Datça (Muğla)", "Muğla", depth: 15, hoursAgo: 30),
@@ -52,7 +53,7 @@ public sealed class HomeTests : BunitContext
         page.FindAll(".seg button").Single(b => b.TextContent == "30 gün").Click();
         Assert.Equal(3, ListedIds(page).Length);
 
-        page.Find("select").Change("deep");
+        page.Find("select.f-depth").Change("deep");
         Assert.Equal(["/deprem/kandilli/4"], ListedIds(page));
     }
 
@@ -62,11 +63,11 @@ public sealed class HomeTests : BunitContext
         var page = Render<Home>();
         page.FindAll(".seg button").Single(b => b.TextContent == "30 gün").Click();
 
-        var options = page.FindAll("select")[1].QuerySelectorAll("option").Select(o => o.TextContent).ToList();
+        var options = page.Find("select.f-province").QuerySelectorAll("option").Select(o => o.TextContent).ToList();
         Assert.Contains("Balıkesir (2)", options);
         Assert.DoesNotContain(options, o => o.StartsWith("BALIKESIR"));
 
-        page.FindAll("select")[1].Change("balikesir");
+        page.Find("select.f-province").Change("balikesir");
         Assert.Equal(["/deprem/afad/1", "/deprem/kandilli/4"], ListedIds(page));
     }
 

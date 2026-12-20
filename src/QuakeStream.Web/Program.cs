@@ -1,5 +1,8 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuakeStream.Core.Hosting;
 using QuakeStream.Core.Ingestion;
+using QuakeStream.Core.Storage;
+using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
 
@@ -36,6 +39,13 @@ else
     builder.Services.AddHostedService<HubFeedConnection>();
 }
 
+// Admin panel (/cms): cookie login, accounts and the application log in the same SQLite file.
+builder.Services.TryAddSingleton(new QuakeDatabase(null));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<LogStore>();
+builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
+builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
+
 var app = builder.Build();
 
 if (standalone)
@@ -57,6 +67,8 @@ app.UseWhen(
 
 // Routing must come after the re-execute middleware so the 404 page is routed on re-execution.
 app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseHttpsRedirection();
 if (standalone)

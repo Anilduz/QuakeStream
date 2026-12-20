@@ -96,10 +96,26 @@ dotnet run --project src/QuakeStream.Web --launch-profile http
 `src/QuakeStream.Api/appsettings.json`:
 
 ```json
-"Ingestion": { "PollInterval": "00:00:30", "InitialLookback": "2.00:00:00", "RevisionWindow": "01:00:00" },
+"Ingestion": { "PollInterval": "00:01:00", "InitialLookback": "2.00:00:00", "RevisionWindow": "01:00:00" },
 "Providers": { "Afad": { "MinMagnitude": 1.0 }, "Kandilli": { "Enabled": true }, "Usgs": { "MinMagnitude": 2.5 } },
 "Storage": { "Path": "App_Data/quakestream.db", "HistoryWindow": "30.00:00:00" }   // empty Path = memory only
 ```
+
+### Worldwide data and languages
+
+- Türkiye comes from AFAD (Kandilli as fallback); the rest of the world from USGS. Both are fetched every minute and merged; the same event reported by two agencies is shown once.
+- Every event carries an ISO country code. Filter with `?country=JP` on `/api/quakes`, `/api/quakes.geojson` and `/feed.xml` (`&lang=en` for an English feed).
+- Turkish lives at `/`, English at `/en` (`/en/earthquake/...`, `/en/privacy`), linked with `hreflang` and listed in the sitemap.
+
+### Admin panel (`/cms`)
+
+Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in SQLite). No account exists by default. To create one on the server, put this in `appsettings.Local.json` (never commit it), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
+
+```json
+"Admin": { "Username": "<user>", "Password": "<at least 12 characters>" }
+```
+
+The site process needs write access to `App_Data/` for the database.
 
 ## Tests
 
@@ -114,6 +130,7 @@ dotnet test
 ## Data sources and disclaimer
 
 - [AFAD Deprem Dairesi Başkanlığı](https://deprem.afad.gov.tr/) event service
+- [Kandilli Rasathanesi](http://www.koeri.boun.edu.tr/scripts/lst0.asp)
 - [USGS Earthquake Hazards Program](https://earthquake.usgs.gov/fdsnws/event/1/)
 
 This is a portfolio project for information only. It is **not** an early-warning system; follow AFAD for official guidance.

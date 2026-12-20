@@ -1,0 +1,100 @@
+@page "/cms/giris"
+@layout AdminBareLayout
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject AdminAccounts Accounts
+@inject NavigationManager Nav
+
+<PageTitle>Giriş · QuakeStream yönetim</PageTitle>
+
+<h1>Giriş yap</h1>
+
+@if (!Accounts.IsAvailable)
+{
+    <p class="adm-alert adm-alert-warn">Yönetim paneli için depolama (SQLite) açık olmalı. <code>Storage:Path</code> ayarını kontrol edin.</p>
+}
+else if (!_hasAdmin)
+{
+    <div class="adm-alert">
+        <p><b>Henüz yönetici hesabı yok.</b></p>
+        <p>Sunucudaki <code>appsettings.Local.json</code> dosyasına aşağıdaki bölümü ekleyip uygulamayı yeniden başlatın. Şifre ilk açılışta özetlenerek (PBKDF2) veritabanına yazılır; hesap oluştuktan sonra <code>Password</code> satırını silebilirsiniz.</p>
+        <pre>"Admin": { "Username": "kullanici-adi", "Password": "en-az-12-karakter" }</pre>
+    </div>
+}
+else
+{
+    <EditForm Model="Input" FormName="login" OnValidSubmit="SignInAsync" class="adm-form" novalidate>
+        <DataAnnotationsValidator />
+        @if (_error is not null)
+        {
+            <p class="adm-alert adm-alert-error" role="alert">@_error</p>
+        }
+        <label class="adm-field">
+            <span>Kullanıcı adı</span>
+            <InputText @bind-Value="Input.Username" autocomplete="username" autofocus />
+            <ValidationMessage For="() => Input.Username" class="adm-invalid" />
+        </label>
+        <label class="adm-field">
+            <span>Şifre</span>
+            <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+            <ValidationMessage For="() => Input.Password" class="adm-invalid" />
+        </label>
+        <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Giriş yap</button>
+    </EditForm>
+}
+
+@code {
+    public sealed class LoginInput
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Kullanıcı adını yazın.")]
+        public string Username { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Şifreyi yazın.")]
+        public string Password { get; set; } = "";
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public LoginInput Input { get; set; } = new();
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private bool _hasAdmin;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hasAdmin = Accounts.IsAvailable && await Accounts.HasAnyAsync();
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo(SafeReturnUrl);
+        }
+    }
+
+    private string SafeReturnUrl =>
+        ReturnUrl is { Length: > 0 } url && url.StartsWith("/cms", StringComparison.Ordinal) && !url.StartsWith("//", StringComparison.Ordinal) ? url : "/cms";
+
+    private async Task SignInAsync()
+    {
+        var (result, stamp) = await Accounts.VerifyAsync(Input.Username, Input.Password);
+        switch (result)
+        {
+            case AdminAccounts.LoginResult.Ok:
+                var identity = new ClaimsIdentity(
+                    [new Claim(ClaimTypes.Name, Input.Username.Trim()), new Claim(AdminAuth.StampClaim, stamp!)],
+                    CookieAuthenticationDefaults.AuthenticationScheme);
+                await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+                    new AuthenticationProperties { IsPersistent = false });
+                Nav.NavigateTo(SafeReturnUrl);
+                break;
+            case AdminAccounts.LoginResult.LockedOut:
+                _error = "Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.";
+                break;
+            case AdminAccounts.LoginResult.Unavailable:
+                _error = "Depolama kullanılamıyor.";
+                break;
+            default:
+                _error = "Kullanıcı adı veya şifre hatalı.";
+                break;
+        }
+    }
+}

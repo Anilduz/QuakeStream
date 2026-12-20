@@ -46,11 +46,23 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
                 province       TEXT NULL,
                 district       TEXT NULL,
                 province_key   TEXT NOT NULL DEFAULT '',
-                updated_at     INTEGER NOT NULL
+                updated_at     INTEGER NOT NULL,
+                country        TEXT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_quakes_occurred_at ON quakes (occurred_at DESC);
             CREATE INDEX IF NOT EXISTS ix_quakes_province_key ON quakes (province_key, occurred_at DESC);
             """;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        // Schema upgrades for files created by earlier versions.
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('quakes') WHERE name = 'country'";
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) == 0)
+        {
+            command.CommandText = "ALTER TABLE quakes ADD COLUMN country TEXT NULL";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        command.CommandText = "CREATE INDEX IF NOT EXISTS ix_quakes_country ON quakes (country, occurred_at DESC)";
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -67,17 +79,18 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO quakes (id, provider, occurred_at, magnitude, magnitude_type, depth_km, latitude, longitude,
-                                location, province, district, province_key, updated_at)
+                                location, province, district, province_key, updated_at, country)
             VALUES ($id, $provider, $occurred_at, $magnitude, $magnitude_type, $depth_km, $latitude, $longitude,
-                    $location, $province, $district, $province_key, $updated_at)
+                    $location, $province, $district, $province_key, $updated_at, $country)
             ON CONFLICT(id) DO UPDATE SET
                 provider = excluded.provider, occurred_at = excluded.occurred_at, magnitude = excluded.magnitude,
                 magnitude_type = excluded.magnitude_type, depth_km = excluded.depth_km, latitude = excluded.latitude,
                 longitude = excluded.longitude, location = excluded.location, province = excluded.province,
-                district = excluded.district, province_key = excluded.province_key, updated_at = excluded.updated_at;
+                district = excluded.district, province_key = excluded.province_key, updated_at = excluded.updated_at,
+                country = excluded.country;
             """;
         var p = new Dictionary<string, SqliteParameter>();
-        foreach (var name in new[] { "id", "provider", "occurred_at", "magnitude", "magnitude_type", "depth_km", "latitude", "longitude", "location", "province", "district", "province_key", "updated_at" })
+        foreach (var name in new[] { "id", "provider", "occurred_at", "magnitude", "magnitude_type", "depth_km", "latitude", "longitude", "location", "province", "district", "province_key", "updated_at", "country" })
         {
             p[name] = command.Parameters.Add(new SqliteParameter("$" + name, null));
         }
@@ -98,6 +111,7 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
             p["district"].Value = (object?)q.District ?? DBNull.Value;
             p["province_key"].Value = QuakeText.Fold(QuakeText.ProvinceOf(q));
             p["updated_at"].Value = now;
+            p["country"].Value = (object?)q.Country ?? DBNull.Value;
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -125,6 +139,7 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
         if (query.To is { } to) { where.Append(" AND occurred_at <= $to"); command.Parameters.AddWithValue("$to", to.ToUnixTimeMilliseconds()); }
         if (query.MinDepthKm is { } minDepth) { where.Append(" AND depth_km >= $min_depth"); command.Parameters.AddWithValue("$min_depth", minDepth); }
         if (query.MaxDepthKm is { } maxDepth) { where.Append(" AND depth_km < $max_depth"); command.Parameters.AddWithValue("$max_depth", maxDepth); }
+        if (!string.IsNullOrWhiteSpace(query.Country)) { where.Append(" AND country = $country"); command.Parameters.AddWithValue("$country", query.Country.ToUpperInvariant()); }
         if (!string.IsNullOrWhiteSpace(query.Province)) { where.Append(" AND province_key = $province"); command.Parameters.AddWithValue("$province", QuakeText.Fold(query.Province)); }
 
         command.CommandText = $"SELECT {Columns} FROM quakes WHERE {where} ORDER BY occurred_at DESC LIMIT $limit";
@@ -149,7 +164,7 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
     }
 
     private const string Columns =
-        "id, provider, occurred_at, magnitude, magnitude_type, depth_km, latitude, longitude, location, province, district";
+        "id, provider, occurred_at, magnitude, magnitude_type, depth_km, latitude, longitude, location, province, district, country";
 
     private static Earthquake Read(SqliteDataReader r) => new(
         Id: r.GetString(0),
@@ -162,7 +177,8 @@ public sealed class SqliteQuakeRepository(string databasePath) : IQuakeRepositor
         Longitude: r.GetDouble(7),
         Location: r.GetString(8),
         Province: r.IsDBNull(9) ? null : r.GetString(9),
-        District: r.IsDBNull(10) ? null : r.GetString(10));
+        District: r.IsDBNull(10) ? null : r.GetString(10),
+        Country: r.IsDBNull(11) ? null : r.GetString(11));
 
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {

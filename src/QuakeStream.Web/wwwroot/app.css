@@ -16,8 +16,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .map { height: 100%; width: 100%; }
 
 .panel { display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); min-height: 0; }
-.panel header { display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 8px; }
-.panel h1 { font-size: 1.25rem; margin: 0; letter-spacing: .02em; }
+.panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 8px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; min-width: 0; }
+.brand .logo { flex: none; width: 36px; height: 36px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.brand-name { font-size: 1.2rem; font-weight: 800; letter-spacing: .01em; white-space: nowrap; }
+.brand-tag { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.lang { font-size: .72rem; color: var(--accent); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+.lang:hover, .lang:focus-visible { border-color: var(--accent); }
 
 .state { font-size: .75rem; color: var(--muted); }
 .state-live { color: #30d158; }
@@ -156,3 +163,6 @@ select { width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border:
 .page .list a { display: contents; color: inherit; text-decoration: none; }
 .page .list { padding: 0; }
 .disclaimer { margin-top: 32px; font-size: .8rem; color: var(--muted); }
+
+.crumbs { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.lead { color: #cfd3dc; margin: 14px 0 0; }

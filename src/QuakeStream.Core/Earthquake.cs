@@ -1,6 +1,6 @@
 namespace QuakeStream.Core;
 
-/// <summary>A single earthquake event, normalized across data providers.</summary>
+/// <summary>A single earthquake event, normalized across data providers. <see cref="Country"/> is an ISO 3166-1 alpha-2 code.</summary>
 public sealed record Earthquake(
     string Id,
     string Provider,
@@ -12,7 +12,8 @@ public sealed record Earthquake(
     double Longitude,
     string Location,
     string? Province = null,
-    string? District = null)
+    string? District = null,
+    string? Country = null)
 {
     /// <summary>Rough severity bucket used by the UI and alerts.</summary>
     public QuakeSeverity Severity => Magnitude switch

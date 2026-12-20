@@ -8,6 +8,15 @@ let heatOn = false;
 let meLayer;
 let me;              // { lat, lon } rounded, only after explicit consent
 let notify = null;   // { minMagnitude, radiusKm } while notifications are on
+let lang = 'tr';
+
+const TEXT = {
+    tr: { depth: 'Derinlik', details: 'Ayrıntı ve paylaş →', me: 'Yaklaşık konumunuz', unsupported: 'Tarayıcınız konum özelliğini desteklemiyor.',
+          denied: 'Konum izni verilmedi.', failed: 'Konum alınamadı.', quake: (m, km) => `M${m} deprem, ${km} km uzakta` },
+    en: { depth: 'Depth', details: 'Details and share →', me: 'Your approximate location', unsupported: 'Your browser does not support location.',
+          denied: 'Location permission was not granted.', failed: 'Could not get your location.', quake: (m, km) => `M${m} earthquake, ${km} km away` },
+};
+const t = () => TEXT[lang] ?? TEXT.tr;
 
 const color = (m) => m >= 6 ? '#ff3b30' : m >= 4.5 ? '#ff9500' : m >= 3 ? '#ffd60a' : '#64d2ff';
 const radius = (m) => Math.max(4, Math.pow(1.8, m));
@@ -16,19 +25,24 @@ const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 
 export function pathFor(id) {
     const i = id.indexOf(':');
-    return i < 0 ? `/deprem/x/${encodeURIComponent(id)}` : `/deprem/${encodeURIComponent(id.slice(0, i))}/${encodeURIComponent(id.slice(i + 1))}`;
+    const rest = i < 0 ? `x/${encodeURIComponent(id)}` : `${encodeURIComponent(id.slice(0, i))}/${encodeURIComponent(id.slice(i + 1))}`;
+    return lang === 'en' ? `/en/earthquake/${rest}` : `/deprem/${rest}`;
 }
 
 function popup(q) {
-    const when = new Date(q.occurredAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+    // The visitor's own time zone: the map is used worldwide.
+    const when = new Date(q.occurredAt).toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR', { timeZoneName: 'short' });
     return `<strong>M${q.magnitude.toFixed(1)} ${escapeHtml(q.magnitudeType)}</strong><br>${escapeHtml(q.location)}<br>` +
-        `${when}<br>Derinlik: ${q.depthKm.toFixed(1)} km<br><small>${escapeHtml(q.provider)}</small><br>` +
-        `<a href="${pathFor(q.id)}" data-enhance-nav="false">Ayrıntı ve paylaş →</a>`;
+        `${when}<br>${t().depth}: ${q.depthKm.toFixed(1)} km<br><small>${escapeHtml(q.provider)}</small><br>` +
+        `<a href="${pathFor(q.id)}" data-enhance-nav="false">${t().details}</a>`;
 }
 
-export function init(elementId, quakes, ref, tiles) {
+export function init(elementId, quakes, ref, tiles, language) {
     dotnetRef = ref;
-    map = L.map(elementId, { zoomControl: true, preferCanvas: true }).setView([39.0, 35.2], 6);
+    lang = language === 'en' ? 'en' : 'tr';
+    // Turkish visitors start on Türkiye, English visitors on the whole world.
+    map = L.map(elementId, { zoomControl: true, preferCanvas: true, worldCopyJump: true, minZoom: 2 })
+        .setView(lang === 'en' ? [25, 20] : [39.0, 35.2], lang === 'en' ? 2 : 6);
     // Tile URL comes from server config: CARTO dark with an API key, otherwise OpenStreetMap.
     L.tileLayer(tiles.url, {
         attribution: tiles.attribution,
@@ -69,6 +83,16 @@ export function setVisible(ids) {
         if (!want && map.hasLayer(marker)) marker.remove();
     });
     if (heatOn) drawHeat();
+}
+
+/** Zooms to the visible events (after a country change); the whole world when none is selected. */
+export function fitVisible(world) {
+    if (!map) return;
+    if (world) { map.setView([25, 20], 2); return; }
+    const pts = [];
+    markers.forEach(m => m.visible && pts.push(m.getLatLng()));
+    if (pts.length === 1) map.setView(pts[0], 7);
+    else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 8 });
 }
 
 export function focus(id) {
@@ -117,7 +141,7 @@ export async function setHeatmap(on) {
 // ---- Location: asked only after the visitor ticks the consent box and presses the button ----
 export function requestLocation() {
     return new Promise((resolve) => {
-        if (!('geolocation' in navigator)) { resolve({ error: 'Tarayıcınız konum özelliğini desteklemiyor.' }); return; }
+        if (!('geolocation' in navigator)) { resolve({ error: t().unsupported }); return; }
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 // Rounded to ~1 km before it leaves this function; never stored by the browser or the server.
@@ -127,7 +151,7 @@ export function requestLocation() {
                 showMe();
                 resolve({ lat, lon });
             },
-            (err) => resolve({ error: err.code === 1 ? 'Konum izni verilmedi.' : 'Konum alınamadı.' }),
+            (err) => resolve({ error: err.code === 1 ? t().denied : t().failed }),
             { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
     });
 }
@@ -136,7 +160,7 @@ function showMe() {
     if (!map || !me) return;
     meLayer?.remove();
     meLayer = L.layerGroup([
-        L.circleMarker([me.lat, me.lon], { radius: 7, color: '#30d158', fillColor: '#30d158', fillOpacity: 0.9, weight: 2 }).bindPopup('Yaklaşık konumunuz'),
+        L.circleMarker([me.lat, me.lon], { radius: 7, color: '#30d158', fillColor: '#30d158', fillOpacity: 0.9, weight: 2 }).bindPopup(t().me),
     ]).addTo(map);
 }
 
@@ -177,7 +201,7 @@ function maybeNotify(q) {
     if (!notify || !me || Notification.permission !== 'granted' || q.magnitude < notify.minMagnitude) return;
     const km = distanceKm(me.lat, me.lon, q.latitude, q.longitude);
     if (km > notify.radiusKm) return;
-    const n = new Notification(`M${q.magnitude.toFixed(1)} deprem, ${Math.round(km)} km uzakta`, {
+    const n = new Notification(t().quake(q.magnitude.toFixed(1), Math.round(km)), {
         body: q.location,
         tag: q.id,
         icon: '/favicon.png',

@@ -1,0 +1,114 @@
+@* Shared table for /cms/loglar and /cms/hatalar: GET filters (bookmarkable), paging, expandable stack traces. *@
+@inject LogStore Logs
+
+<form class="adm-toolbar" method="get" action="@Action" data-enhance-nav="false">
+    @if (ShowLevel)
+    {
+        <label class="adm-field adm-field-inline">
+            <span>Seviye</span>
+            <select name="seviye">
+                @foreach (var (value, label) in Levels)
+                {
+                    <option value="@value" selected="@(value == (int)Level)">@label</option>
+                }
+            </select>
+        </label>
+    }
+    <label class="adm-field adm-field-inline adm-grow">
+        <span>Ara</span>
+        <input type="search" name="ara" value="@Search" placeholder="mesaj, kategori, hata…" />
+    </label>
+    <button type="submit" class="adm-btn adm-btn-primary">Filtrele</button>
+    @if (!string.IsNullOrEmpty(Search) || (ShowLevel && Level != LogLevel.Information))
+    {
+        <a class="adm-btn adm-btn-ghost" href="@Action">Temizle</a>
+    }
+</form>
+
+<p class="adm-muted adm-count">@_page.Total kayıt @(Logs.IsPersistent ? $"· {LogStore.Retention.TotalDays:0} gün saklanır" : "· yalnızca bellekte (son 2000)")</p>
+
+@if (_page.Items.Count == 0)
+{
+    <div class="adm-card adm-empty">@Empty</div>
+}
+else
+{
+    <div class="adm-card adm-card-flush">
+        <table class="adm-table adm-logs">
+            <thead><tr><th>Zaman (TSİ)</th><th>Seviye</th><th>Mesaj</th></tr></thead>
+            <tbody>
+                @foreach (var e in _page.Items)
+                {
+                    <tr>
+                        <td class="adm-nowrap"><time datetime="@e.At.ToString("O")">@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(e.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</time></td>
+                        <td><span class="adm-badge adm-badge-@e.Level.ToString().ToLowerInvariant()">@LevelLabel(e.Level)</span></td>
+                        <td>
+                            <div class="adm-log-msg">@e.Message</div>
+                            <div class="adm-log-meta">@e.Category@(e.Path is null ? "" : $" · {e.Path}")</div>
+                            @if (e.Exception is not null)
+                            {
+                                <details class="adm-stack"><summary>Hata ayrıntısı</summary><pre>@e.Exception</pre></details>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (_pages > 1)
+    {
+        <nav class="adm-pager" aria-label="Sayfalar">
+            @if (Page > 1)
+            {
+                <a class="adm-btn adm-btn-ghost adm-btn-sm" href="@Url(Page - 1)">← Önceki</a>
+            }
+            <span>Sayfa @Page / @_pages</span>
+            @if (Page < _pages)
+            {
+                <a class="adm-btn adm-btn-ghost adm-btn-sm" href="@Url(Page + 1)">Sonraki →</a>
+            }
+        </nav>
+    }
+}
+
+@code {
+    private const int PageSize = 50;
+    private static readonly (int Value, string Label)[] Levels =
+        [((int)LogLevel.Information, "Bilgi ve üstü"), ((int)LogLevel.Warning, "Uyarı ve üstü"), ((int)LogLevel.Error, "Hata ve üstü")];
+
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter] public LogLevel Level { get; set; } = LogLevel.Information;
+    [Parameter] public bool ShowLevel { get; set; } = true;
+    [Parameter] public string? Search { get; set; }
+    [Parameter] public int Page { get; set; } = 1;
+    [Parameter] public string Empty { get; set; } = "Kayıt yok.";
+
+    private LogStore.Page _page = new([], 0);
+    private int _pages;
+
+    internal static string LevelLabel(LogLevel l) => l switch
+    {
+        LogLevel.Critical => "Kritik",
+        LogLevel.Error => "Hata",
+        LogLevel.Warning => "Uyarı",
+        LogLevel.Information => "Bilgi",
+        _ => l.ToString(),
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Page = Math.Max(1, Page);
+        _page = await Logs.QueryAsync(Level, Search, Page, PageSize);
+        _pages = (int)Math.Ceiling(_page.Total / (double)PageSize);
+    }
+
+    private string Url(int page)
+    {
+        var q = new List<string>();
+        if (ShowLevel) q.Add($"seviye={(int)Level}");
+        if (!string.IsNullOrEmpty(Search)) q.Add($"ara={Uri.EscapeDataString(Search)}");
+        q.Add($"sayfa={page}");
+        return Action + "?" + string.Join('&', q);
+    }
+}

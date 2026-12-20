@@ -6,7 +6,7 @@
     <figcaption>@Title</figcaption>
     @if (Items.Count == 0 || Max == 0)
     {
-        <p class="chart-empty">Bu filtrede veri yok.</p>
+        <p class="chart-empty">@QuakeStream.Web.Localization.L10n.T(Lang, "chart.empty")</p>
     }
     else
     {
@@ -30,7 +30,7 @@
         </svg>
         <table class="sr-only">
             <caption>@Title</caption>
-            <thead><tr><th>Aralık</th><th>Deprem sayısı</th></tr></thead>
+            <thead><tr><th>@QuakeStream.Web.Localization.L10n.T(Lang, "chart.range")</th><th>@QuakeStream.Web.Localization.L10n.T(Lang, "chart.countcol")</th></tr></thead>
             <tbody>
                 @foreach (var item in Items)
                 {
@@ -47,6 +47,7 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<Bar> Items { get; set; } = [];
     [Parameter] public int LabelEvery { get; set; } = 1;
+    [Parameter] public string Lang { get; set; } = "tr";
 
     private const double Width = 300;
     private const double Height = 110;
