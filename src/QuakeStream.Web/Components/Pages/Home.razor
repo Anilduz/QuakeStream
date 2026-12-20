@@ -28,7 +28,7 @@
 </HeadContent>
 
 <MapApp @rendermode="_mode" Lang="@_lang" Lite="@_lite"
-        InitialRange="@Range" InitialMinMagnitude="@MinMagnitude" InitialCountry="@Country" InitialDepth="@Depth" InitialProvince="@Province" />
+        InitialRange="@Range" InitialMinMagnitude="@MinMagnitude" InitialCountry="@Country" InitialDepth="@Depth" InitialProvince="@Province" InitialHeatmap="@(Heatmap == 1)" InitialDate="@Date" SavedFiltersApplied="@_savedApplied" />
 
 @code {
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
@@ -38,10 +38,13 @@
     [SupplyParameterFromQuery(Name = "ulke")] public string? Country { get; set; }
     [SupplyParameterFromQuery(Name = "derinlik")] public string? Depth { get; set; }
     [SupplyParameterFromQuery(Name = "il")] public string? Province { get; set; }
+    [SupplyParameterFromQuery(Name = "isi")] public int? Heatmap { get; set; }
+    [SupplyParameterFromQuery(Name = "tarih")] public string? Date { get; set; }
 
     private string _lang = L10n.Tr;
     private string _baseUrl = "";
     private bool _lite;
+    private bool _savedApplied;
     private IComponentRenderMode? _mode;
 
     private string T(string key) => L10n.T(_lang, key);
@@ -53,6 +56,15 @@
             ? QuakeStream.Core.Hosting.QuakeEndpoints.BaseUrl(HttpContext, Config)
             : (Config["Site:BaseUrl"] ?? "").TrimEnd('/');
         _lite = Traffic.IsLite(HttpContext);
+
+        // A link with filters wins; otherwise the page opens with the visitor's saved filters.
+        if (Range is null && MinMagnitude is null && Country is null && Depth is null && Province is null && Heatmap is null && string.IsNullOrEmpty(Date)
+            && FilterPrefs.FromCookie(HttpContext) is { } saved)
+        {
+            _savedApplied = true;
+            (Range, MinMagnitude, Country, Depth, Province, Heatmap) =
+                (saved.Range, saved.MinMagnitude, saved.Country, saved.Depth, saved.Province, saved.Heatmap ? 1 : null);
+        }
         _mode = _lite ? null : RenderMode.InteractiveServer;
     }
 

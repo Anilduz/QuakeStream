@@ -5,6 +5,18 @@ import * as map from './quakeMap.js';
 
 const dataEl = document.getElementById('qs-lite');
 const data = dataEl ? JSON.parse(dataEl.textContent) : null;
+
+// A shared cache (browser or CDN) may have served this page without the visitor's saved filters:
+// when the address has no filters but a saved choice exists, open the address that carries it.
+(() => {
+  const keys = ['aralik', 'min', 'ulke', 'derinlik', 'il', 'tarih'];
+  const here = new URLSearchParams(location.search);
+  const saved = document.cookie.split('; ').find(c => c.startsWith('qs-filtre='));
+  if (!saved || keys.some(k => here.has(k))) return;
+  const wanted = new URLSearchParams(decodeURIComponent(saved.slice('qs-filtre='.length)));
+  for (const [k, v] of here) if (!keys.includes(k)) wanted.set(k, v);
+  if ([...wanted.keys()].some(k => keys.includes(k)) && !data?.savedApplied) location.replace(location.pathname + '?' + wanted);
+})();
 const REFRESH_MS = 60_000;
 
 const listEl = document.querySelector('[data-list]');
@@ -40,7 +52,10 @@ function render(quakes) {
 }
 
 async function refresh() {
-    const p = new URLSearchParams({ hours: data.query.hours, minMagnitude: data.query.minMagnitude, limit: 500 });
+    // A chosen day is a fixed window; otherwise the last N hours.
+    const p = data.query.from
+        ? new URLSearchParams({ from: data.query.from, to: data.query.to, minMagnitude: data.query.minMagnitude, limit: 500 })
+        : new URLSearchParams({ hours: data.query.hours, minMagnitude: data.query.minMagnitude, limit: 500 });
     for (const k of ['country', 'province', 'minDepth', 'maxDepth']) {
         if (data.query[k] !== null && data.query[k] !== undefined && data.query[k] !== '') p.set(k, data.query[k]);
     }
@@ -80,7 +95,25 @@ if (data) {
     });
 
     // Filters apply on change, without a separate click.
-    document.querySelector('form.filters')?.addEventListener('change', (e) => e.currentTarget.requestSubmit());
+    const filterForm = document.querySelector('form.filters');
+    // Remember the choice (same cookie as the live view); the defaults are left out.
+    filterForm?.addEventListener('submit', () => {
+      const defaults = { aralik: '7d', min: '2', derinlik: 'all' };
+      const parts = [];
+      for (const [k, v] of new FormData(filterForm)) {
+        if (v && k !== 'tarih' && defaults[k] !== v && !(k === 'min' && Number(v) === 2)) parts.push(`${k}=${encodeURIComponent(v)}`);
+      }
+      map.saveFilters(parts.join('&'));
+    });
+    filterForm?.addEventListener('change', (e) => {
+      // Picking a range leaves the chosen day; picking a day overrides the range.
+      if (e.target.name === 'aralik' && filterForm.elements.tarih) filterForm.elements.tarih.value = '';
+      e.currentTarget.requestSubmit();
+    });
+    document.querySelector('[data-reset-filters]')?.addEventListener('click', (e) => {
+      map.saveFilters('');
+      location.href = e.currentTarget.dataset.home;
+    });
 
     setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 }

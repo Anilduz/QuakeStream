@@ -39,6 +39,23 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Restore_reads_the_whole_window_past_the_query_limit()
+    {
+        var repo = NewRepository();
+        await repo.InitializeAsync(default);
+        var now = _time.GetUtcNow();
+        // 4500 events over 15 days, some sharing a timestamp across a page boundary.
+        var quakes = Enumerable.Range(0, 4500).Select(i => TestData.Quake($"afad:{i}", now: now) with { OccurredAt = now.AddMinutes(-(i / 3) * 14) }).ToList();
+        await repo.UpsertAsync(quakes, default);
+
+        var store = new EarthquakeStore();
+        var count = await CreateWorker(new FakeSource(), store, new RecordingNotifier(), NewRepository()).RestoreAsync(default);
+
+        Assert.Equal(4500, count);
+        Assert.Equal(4500, store.All().Count);
+    }
+
+    [Fact]
     public async Task Worker_restores_history_after_restart_and_persists_new_events()
     {
         var repo = NewRepository();

@@ -49,6 +49,8 @@ public sealed class EarthquakeStore(int capacity = 20_000)
     public Earthquake? Find(string id) => _items.GetValueOrDefault(id);
 
     /// <summary>All stored events, unordered. Used for filtering and charts.</summary>
+    public int Capacity => capacity;
+
     public IReadOnlyList<Earthquake> All() => _items.Values.ToList();
 
     /// <summary>

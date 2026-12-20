@@ -133,6 +133,22 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--sheet); color: var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); }
 .leaflet-popup-content { font-size: .88rem; line-height: 1.45; }
 .leaflet-popup-content a { color: var(--trace); }
+.leaflet-popup-content { margin: 12px 14px; }
+.qp-head { display: flex; gap: 12px; align-items: center; padding-right: 14px; }
+.qp-mag { font-family: var(--font-num); font-size: 2rem; font-weight: 700; line-height: 1; min-width: 2.6ch; color: var(--m-minor); font-variant-numeric: tabular-nums; }
+.qp.sev-light .qp-mag { color: var(--m-light); }
+.qp.sev-strong .qp-mag { color: var(--m-strong); }
+.qp.sev-major .qp-mag { color: var(--m-major); }
+.qp-place { font-weight: 600; font-size: .95rem; line-height: 1.25; }
+.qp-when { font-size: .8rem; color: var(--ink-2); }
+.qp-felt { margin: 10px 0 6px !important; font-size: .84rem; color: var(--ink); }
+.qp-facts { margin: 0; border-top: 1px solid var(--rule); }
+.qp-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: .84rem; }
+.qp-facts dt { color: var(--ink-2); }
+.qp-facts dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.qp-facts small { font-weight: 400; color: var(--ink-2); }
+.leaflet-popup-content a.qp-link { display: block; margin-top: 10px; text-align: center; padding: 7px 10px; border-radius: var(--radius); background: var(--ink); color: var(--sheet); text-decoration: none; font-weight: 600; font-size: .84rem; }
+.leaflet-popup-content a.qp-link:hover { background: var(--trace); }
 .leaflet-bar a { background: var(--sheet); color: var(--ink); border-color: var(--rule); }
 .leaflet-bar a:hover { background: var(--sunk); }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--sheet) 85%, transparent) !important; color: var(--ink-2); }
@@ -212,6 +228,10 @@ body:has(.page) { height: auto; }
 .province-table tr.quiet { color: var(--ink-3); }
 .province-table tr.quiet a { color: var(--ink-2); }
 .lang.bell { padding: 0; width: 32px; }
+.btn.reset { justify-self: start; }
+.date-filter { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.date-filter .filter { flex: 1; min-width: 150px; }
+.date-filter input[type=date] { font: inherit; font-size: .88rem; padding: 6px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); width: 100%; min-height: 36px; }
 .push-form { margin: 22px 0 8px; padding: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; gap: 14px; max-width: 560px; }
 .push-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .push-form legend, .push-form .field > span { font-size: .82rem; color: var(--ink-2); margin-bottom: 4px; }

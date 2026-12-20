@@ -161,6 +161,9 @@ public sealed class LitePageCachePolicy : IOutputCachePolicy
         var isMapPage = path == "/" || path == "/en";
         var lite = isMapPage && HttpMethods.IsGet(http.Request.Method) && http.User.Identity?.IsAuthenticated != true
             && (guard.IsLiteNow || http.Request.Query["hafif"] == "1" || http.Request.Query["lite"] == "1");
+        // Saved filters change the page without changing the address, so such requests skip the shared cache.
+        lite = lite && !(http.Request.Cookies.ContainsKey(FilterPrefs.CookieName)
+            && !new[] { "aralik", "min", "ulke", "derinlik", "il", "isi", "tarih" }.Any(http.Request.Query.ContainsKey));
 
         context.EnableOutputCaching = lite;
         context.AllowCacheLookup = lite;

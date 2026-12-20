@@ -65,9 +65,13 @@
                         <div class="seg" role="group" aria-label="@T("range")">
                             @foreach (var key in RangeKeys)
                             {
-                                <label class="@(_range == key ? "on" : null)"><input type="radio" name="aralik" value="@key" checked="@(_range == key)" class="sr-only" />@T("range." + key)</label>
+                                <label class="@(_date is null && _range == key ? "on" : null)"><input type="radio" name="aralik" value="@key" checked="@(_date is null && _range == key)" class="sr-only" />@T("range." + key)</label>
                             }
                         </div>
+                        <label class="filter date-filter">
+                            @T("date")
+                            <input type="date" name="tarih" value="@(_date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" max="@Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                        </label>
                         <label class="filter">
                             @T("minmag")
                             <select name="min">
@@ -108,7 +112,13 @@
                                 </select>
                             </label>
                         </div>
-                        <button type="submit" class="btn">@T("filters.apply")</button>
+                        <div class="row">
+                            <button type="submit" class="btn">@T("filters.apply")</button>
+                            @if (!FiltersAreDefault)
+                            {
+                                <button type="button" class="btn ghost reset" data-reset-filters data-home="@L10n.HomePath(_lang)">@T("filters.reset")</button>
+                            }
+                        </div>
                     </form>
                 }
                 else
@@ -117,8 +127,18 @@
                         <div class="seg" role="group" aria-label="@T("range")">
                             @foreach (var key in RangeKeys)
                             {
-                                <button type="button" class="@(_range == key ? "on" : null)" aria-pressed="@(_range == key ? "true" : "false")"
+                                <button type="button" class="@(_date is null && _range == key ? "on" : null)" aria-pressed="@(_date is null && _range == key ? "true" : "false")"
                                         @onclick="() => SetRangeAsync(key)">@T("range." + key)</button>
+                            }
+                        </div>
+                        <div class="date-filter">
+                            <label class="filter">
+                                @T("date")
+                                <input type="date" @bind="_date" @bind:after="DateChangedAsync" max="@Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                            </label>
+                            @if (_date is not null)
+                            {
+                                <button type="button" class="btn ghost" @onclick="ClearDateAsync">@T("date.clear")</button>
                             }
                         </div>
                         <label class="filter">
@@ -162,6 +182,10 @@
                         <label class="check">
                             <input type="checkbox" @bind="_heatmap" @bind:after="HeatmapChangedAsync" /> @T("heatmap")
                         </label>
+                        @if (!FiltersAreDefault)
+                        {
+                            <button type="button" class="btn ghost reset" @onclick="ResetFiltersAsync">@T("filters.reset")</button>
+                        }
                     </div>
                 }
             </details>
@@ -321,6 +345,15 @@
     [Parameter] public string? InitialCountry { get; set; }
     [Parameter] public string? InitialDepth { get; set; }
     [Parameter] public string? InitialProvince { get; set; }
+    [Parameter] public bool InitialHeatmap { get; set; }
+
+    /// <summary>The page was rendered with the visitor's saved filters (not from a shared cache).</summary>
+    [Parameter] public bool SavedFiltersApplied { get; set; }
+
+    /// <summary>A single day to show (yyyy-MM-dd), instead of the last 24 hours / 7 / 30 days.</summary>
+    [Parameter] public string? InitialDate { get; set; }
+
+    [Inject] private IServiceProvider Services { get; set; } = default!;
 
     private string _lang = L10n.Tr;
     private CultureInfo Culture => L10n.Culture(_lang);
@@ -328,6 +361,7 @@
 
     private IJSObjectReference? _module;
     private DotNetObjectReference<MapApp>? _ref;
+    private readonly HashSet<string> _sent = new(StringComparer.Ordinal);
     private string? _selectedId;
     private Earthquake? _latestAlert;
     private bool _sheetOpen;
@@ -339,6 +373,8 @@
     private string _province = "";
     private string _country = "";
     private bool _heatmap;
+    private DateOnly? _date;
+    private IReadOnlyList<Earthquake>? _dateQuakes;   // a day older than the in-memory window, from the database
 
     // Derived view state, recomputed when data or filters change.
     private List<Earthquake> _visible = [];
@@ -388,6 +424,8 @@
             query = new
             {
                 hours = (int)RangeSpan(_range).TotalHours,
+                from = q.To is null ? null : q.From?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                to = q.To?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 minMagnitude = _minMagnitude,
                 country = string.IsNullOrEmpty(_country) ? null : _country,
                 province = q.Province,
@@ -395,6 +433,7 @@
                 maxDepth,
             },
             country = string.IsNullOrEmpty(_country),
+            savedApplied = SavedFiltersApplied,
             text = new { details = T("list.details"), away = "" },
         }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)).Replace("</", "<\\/");
     }
@@ -409,9 +448,11 @@
             "deep" => (30, null),
             _ => ((double?)null, (double?)null),
         };
+        var (from, to) = _date is { } d ? DayBounds(d) : (now - RangeSpan(_range), (DateTimeOffset?)null);
         return new QuakeQuery
         {
-            From = now - RangeSpan(_range),
+            From = from,
+            To = to,
             MinMagnitude = _minMagnitude,
             MinDepthKm = minDepth,
             MaxDepthKm = maxDepth,
@@ -419,6 +460,55 @@
             Country = string.IsNullOrEmpty(_country) ? null : _country,
             Limit = QuakeQuery.MaxLimit,
         };
+    }
+
+    // Turkish pages count days in Türkiye time, English pages in UTC (as the list shows them).
+    private TimeSpan DayOffset => _lang == L10n.En ? TimeSpan.Zero : TimeSpan.FromHours(3);
+
+    private DateOnly Today => DateOnly.FromDateTime(L10n.LocalTime(DateTimeOffset.UtcNow, _lang).DateTime);
+
+    private (DateTimeOffset From, DateTimeOffset? To) DayBounds(DateOnly day)
+    {
+        var from = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), DayOffset);
+        return (from, from.AddDays(1).AddTicks(-1));
+    }
+
+    /// <summary>Days inside the live window come from memory; older days are read from the database.</summary>
+    private async Task LoadDateAsync()
+    {
+        _dateQuakes = null;
+        if (_date is not { } d || DayBounds(d).From >= DateTimeOffset.UtcNow - Feed.Window + TimeSpan.FromHours(1))
+        {
+            return;
+        }
+
+        var (from, to) = DayBounds(d);
+        if (Services.GetService<QuakeQueryService>() is { } service)
+        {
+            _dateQuakes = await service.QueryAsync(new QuakeQuery { From = from, To = to, Limit = QuakeQuery.MaxLimit });
+        }
+    }
+
+    private async Task DateChangedAsync()
+    {
+        if (_date > Today)
+        {
+            _date = Today;
+        }
+
+        await LoadDateAsync();
+        await FiltersChangedAsync();
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("fitVisible", string.IsNullOrEmpty(_country));
+        }
+    }
+
+    private async Task ClearDateAsync()
+    {
+        _date = null;
+        _dateQuakes = null;
+        await FiltersChangedAsync();
     }
 
     private static TimeSpan RangeSpan(string range) => range switch
@@ -433,7 +523,7 @@
         var all = Feed.Snapshot();
         var now = DateTimeOffset.UtcNow;
         var query = CurrentQuery();
-        _visible = all.Where(query.Matches).ToList();
+        _visible = (_dateQuakes ?? all).Where(query.Matches).OrderByDescending(q => q.OccurredAt).ToList();
 
         var last24h = all.Where(q => q.OccurredAt >= now.AddHours(-24)).ToList();
         _last24hCount = last24h.Count;
@@ -483,10 +573,10 @@
     {
         var bars = new List<BarChart.Bar>();
         var c = Culture;
-        if (_range == "24h")
+        if (_date is not null || _range == "24h")
         {
             var start = L10n.LocalTime(now, _lang).AddHours(-23);
-            start = new DateTimeOffset(start.Year, start.Month, start.Day, start.Hour, 0, 0, start.Offset);
+            start = _date is { } d ? DayBounds(d).From : new DateTimeOffset(start.Year, start.Month, start.Day, start.Hour, 0, 0, start.Offset);
             for (var i = 0; i < 24; i++)
             {
                 var from = start.AddHours(i);
@@ -532,14 +622,20 @@
         _nearby = _visible.Where(q => _distances[q.Id] <= _radiusKm).Select(q => (q, _distances[q.Id])).ToList();
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         _lang = Lang == L10n.En ? L10n.En : L10n.Tr;
+        if (DateOnly.TryParseExact(InitialDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day <= Today)
+        {
+            _date = day;
+            await LoadDateAsync();
+        }
         if (InitialRange is "24h" or "7d" or "30d") _range = InitialRange;
         if (InitialMinMagnitude is >= 0 and <= 9) _minMagnitude = Math.Round(InitialMinMagnitude.Value * 2) / 2;
         if (InitialCountry is { Length: 2 } c && c.All(char.IsAsciiLetter)) _country = c.ToUpperInvariant();
         if (InitialDepth is "shallow" or "mid" or "deep") _depth = InitialDepth;
         if (!string.IsNullOrWhiteSpace(InitialProvince)) _province = QuakeText.Fold(InitialProvince);
+        _heatmap = InitialHeatmap && !Lite;
         Recompute();
         Feed.Received += OnReceived;
         Feed.StateChanged += OnStateChanged;
@@ -557,8 +653,14 @@
         var tiles = MapSettings.Value;
         try
         {
-            await module.InvokeVoidAsync("init", "map", Feed.Snapshot(), _ref,
+            // Only what the filters show goes to the browser; more is sent when the filters widen.
+            await module.InvokeVoidAsync("init", "map", _visible, _ref,
                 tiles.ForScript(), _lang);
+            _sent.UnionWith(_visible.Select(q => q.Id));
+            if (_heatmap)
+            {
+                await module.InvokeVoidAsync("setHeatmap", true);
+            }
         }
         catch (JSException)
         {
@@ -575,7 +677,19 @@
     {
         if (_module is not null)
         {
+            await SendMissingAsync();
             await _module.InvokeVoidAsync("setVisible", _visible.Select(q => q.Id));
+        }
+    }
+
+    // Markers the browser does not have yet, oldest first, in batches.
+    private async Task SendMissingAsync()
+    {
+        var missing = _visible.Where(q => !_sent.Contains(q.Id)).Reverse().ToList();
+        foreach (var chunk in missing.Chunk(1000))
+        {
+            await _module!.InvokeVoidAsync("upsertMany", (object)chunk);
+            _sent.UnionWith(chunk.Select(q => q.Id));
         }
     }
 
@@ -585,6 +699,7 @@
         if (_module is not null)
         {
             await _module.InvokeVoidAsync("upsert", quake, isRevision, true, CurrentQuery().Matches(quake));
+            _sent.Add(quake.Id);
         }
 
         if (!isRevision && quake.Magnitude >= 4.0)
@@ -601,11 +716,7 @@
         // First connect (or a restore from the database) delivers the backlog; push it to the map.
         if (_module is not null && Feed.State == FeedState.Live)
         {
-            var query = CurrentQuery();
-            foreach (var q in Feed.Snapshot().AsEnumerable().Reverse())
-            {
-                await _module.InvokeVoidAsync("upsert", q, false, false, query.Matches(q));
-            }
+            await SyncMapAsync();
         }
 
         StateHasChanged();
@@ -615,6 +726,58 @@
     {
         Recompute();
         await SyncMapAsync();
+        await SaveFiltersAsync();
+    }
+
+    private const string DefaultRange = "7d";
+    private const double DefaultMinMagnitude = 2.0;
+
+    private bool FiltersAreDefault =>
+        _range == DefaultRange && _minMagnitude == DefaultMinMagnitude && _depth == "all" && _province == "" && _country == "" && !_heatmap && _date is null;
+
+    /// <summary>Same form as the address query, so a saved choice and a shared link mean the same thing.</summary>
+    private string FilterQuery()
+    {
+        var parts = new List<string>();
+        if (_range != DefaultRange) parts.Add("aralik=" + _range);
+        if (_minMagnitude != DefaultMinMagnitude) parts.Add("min=" + _minMagnitude.ToString("0.0", CultureInfo.InvariantCulture));
+        if (_country != "") parts.Add("ulke=" + Uri.EscapeDataString(_country));
+        if (_depth != "all") parts.Add("derinlik=" + _depth);
+        if (_province != "") parts.Add("il=" + Uri.EscapeDataString(_province));
+        if (_heatmap) parts.Add("isi=1");
+        return string.Join("&", parts);
+    }
+
+    // Remember the choice in a preference cookie (written in the browser); default filters delete it.
+    private async Task SaveFiltersAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("saveFilters", FilterQuery());
+            }
+            catch (JSException)
+            {
+            }
+        }
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        var heatmapWasOn = _heatmap;
+        (_range, _minMagnitude, _depth, _province, _country, _heatmap) = (DefaultRange, DefaultMinMagnitude, "all", "", "", false);
+        (_date, _dateQuakes) = (null, null);
+        await FiltersChangedAsync();
+        if (heatmapWasOn)
+        {
+            await HeatmapChangedAsync();
+        }
+
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("fitVisible", true);
+        }
     }
 
     private async Task CountryChangedAsync()
@@ -634,6 +797,8 @@
     private async Task SetRangeAsync(string range)
     {
         _range = range;
+        _date = null;
+        _dateQuakes = null;
         await FiltersChangedAsync();
     }
 
@@ -643,6 +808,8 @@
         {
             await _module.InvokeVoidAsync("setHeatmap", _heatmap);
         }
+
+        await SaveFiltersAsync();
     }
 
     private void ToggleSheet() => _sheetOpen = !_sheetOpen;
