@@ -113,7 +113,8 @@ jobs:
       - name: Upload (with app_offline)
         id: upload
         run: |
-          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+          # Page IIS serves on its own while files are replaced.
+          cp deploy/app_offline.htm app_offline.htm
           { cat lftp.rc
             echo "cd \"$REMOTE_DIR\""
             echo "put app_offline.htm"
@@ -143,7 +144,8 @@ jobs:
         if: failure() && steps.ftp.outcome == 'success' && (steps.upload.outcome == 'failure' || steps.smoke.outcome == 'failure')
         run: |
           # Restore the server-side backup (the last release that answered 200) as an exact copy.
-          echo '<!doctype html><meta charset="utf-8"><title>Güncelleniyor</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">QuakeStream güncelleniyor, birkaç saniye içinde geri dönecek.</p>' > app_offline.htm
+          # Page IIS serves on its own while files are replaced.
+          cp deploy/app_offline.htm app_offline.htm
           rm -rf restore && mkdir restore
           { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore/"; echo bye; } > fetch.lftp
           lftp -f fetch.lftp
