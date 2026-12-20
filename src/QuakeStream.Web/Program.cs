@@ -9,7 +9,9 @@ using QuakeStream.Web.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 // Server-only overrides (for example Map:CartoApiKey). Not in the repo, never overwritten by a deploy.
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+// The file is edited by hand on the server, so a typo must not keep the whole site from starting:
+// an unreadable file is skipped and reported in the admin log instead.
+var localSettingsError = LocalSettings.Add(builder.Configuration, builder.Environment.ContentRootPath);
 
 builder.AddServiceDefaults();
 
@@ -42,11 +44,17 @@ else
 // Admin panel (/cms): cookie login, accounts and the application log in the same SQLite file.
 builder.Services.TryAddSingleton(new QuakeDatabase(null));
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(new LocalSettingsProblem(localSettingsError));
 builder.Services.AddSingleton<LogStore>();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+if (localSettingsError is not null)
+{
+    app.Logger.LogError("{Problem}", localSettingsError);
+}
 
 if (standalone)
 {

@@ -109,10 +109,10 @@ dotnet run --project src/QuakeStream.Web --launch-profile http
 
 ### Admin panel (`/cms`)
 
-Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in SQLite). No account exists by default. To create one on the server, put this in `appsettings.Local.json` (never commit it), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
+Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in SQLite). No account exists by default. To create one on the server, put this in `appsettings.Local.json` next to `web.config` (never commit it; if the file already has settings, add `"Admin"` inside the same outer braces, separated by a comma), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
 
 ```json
-"Admin": { "Username": "<user>", "Password": "<at least 12 characters>" }
+{ "Admin": { "Username": "<user>", "Password": "<at least 12 characters>" } }
 ```
 
 The site process needs write access to `App_Data/` for the database.

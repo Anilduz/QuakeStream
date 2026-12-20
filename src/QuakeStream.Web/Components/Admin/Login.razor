@@ -5,21 +5,31 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @inject AdminAccounts Accounts
 @inject NavigationManager Nav
+@inject QuakeStream.Web.Services.LocalSettingsProblem LocalSettingsProblem
 
 <PageTitle>Giriş · QuakeStream yönetim</PageTitle>
 
 <h1>Giriş yap</h1>
 
-@if (!Accounts.IsAvailable)
+@if (_storageError)
+{
+    <p class="adm-alert adm-alert-error" role="alert">Veritabanı dosyası açılamadı. Sunucuda <code>App_Data</code> klasörüne uygulama havuzu kullanıcısı için yazma izni verin.</p>
+}
+else if (!Accounts.IsAvailable)
 {
     <p class="adm-alert adm-alert-warn">Yönetim paneli için depolama (SQLite) açık olmalı. <code>Storage:Path</code> ayarını kontrol edin.</p>
 }
 else if (!_hasAdmin)
 {
+    @if (LocalSettingsProblem.Message is { } problem)
+    {
+        <p class="adm-alert adm-alert-error" role="alert">@problem</p>
+    }
     <div class="adm-alert">
         <p><b>Henüz yönetici hesabı yok.</b></p>
         <p>Sunucudaki <code>appsettings.Local.json</code> dosyasına aşağıdaki bölümü ekleyip uygulamayı yeniden başlatın. Şifre ilk açılışta özetlenerek (PBKDF2) veritabanına yazılır; hesap oluştuktan sonra <code>Password</code> satırını silebilirsiniz.</p>
-        <pre>"Admin": { "Username": "kullanici-adi", "Password": "en-az-12-karakter" }</pre>
+        <pre>{ "Admin": { "Username": "kullanici-adi", "Password": "en-az-12-karakter" } }</pre>
+        <p>Dosyada başka ayarlar da varsa <code>"Admin"</code> bölümünü aynı süslü parantezlerin içine, araya virgül koyarak ekleyin.</p>
     </div>
 }
 else
@@ -59,11 +69,20 @@ else
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
 
     private bool _hasAdmin;
+    private bool _storageError;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
-        _hasAdmin = Accounts.IsAvailable && await Accounts.HasAnyAsync();
+        try
+        {
+            _hasAdmin = Accounts.IsAvailable && await Accounts.HasAnyAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Usually a missing write permission on App_Data.
+            _storageError = true;
+        }
         if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
         {
             Nav.NavigateTo(SafeReturnUrl);
