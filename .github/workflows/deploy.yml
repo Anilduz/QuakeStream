@@ -100,7 +100,8 @@ jobs:
           lftp -f offline.lftp
           echo "offline=true" >> "$GITHUB_OUTPUT"
           sleep 15
-          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup/"; echo bye; } > backup.lftp
+          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup"; echo bye; } > backup.lftp
+          # No trailing slash on the local target: with one, lftp mirrors into backup/<remote dir name>/.
           lftp -f backup.lftp
           # Never replace the server backup with an incomplete copy: the files the app needs to start must be there.
           # (The host's FTP does not serve web.config; it comes from every publish and is identical across releases.)
@@ -171,7 +172,7 @@ jobs:
           # Page IIS serves on its own while files are replaced.
           cp deploy/app_offline.htm app_offline.htm
           rm -rf restore && mkdir restore
-          { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore/"; echo bye; } > fetch.lftp
+          { cat lftp.rc; echo "mirror --parallel=2 \"$BACKUP_DIR\" restore"; echo bye; } > fetch.lftp
           lftp -f fetch.lftp
           [ -s restore/QuakeStream.Web.dll ] || { echo "::error::Server backup is missing or incomplete; cannot roll back."; exit 1; }
           { cat lftp.rc
