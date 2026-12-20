@@ -372,4 +372,20 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
             await store.SaveAsync(new QuakeStream.Web.Services.Social.SocialSettings());
         }
     }
+
+    [Fact]
+    public async Task Restart_page_needs_confirmation()
+    {
+        var client = await SignedInAsync();
+        var page = await client.GetStringAsync("/cms/yeniden-baslat");
+        Assert.Contains("Çalışma süresi", page);
+
+        var token = await TokenAsync(client, "/cms/yeniden-baslat");
+        var post = await client.PostAsync("/cms/yeniden-baslat", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["_handler"] = "restart",
+            ["__RequestVerificationToken"] = token,
+        }));
+        Assert.Contains("Önce onay kutusunu işaretleyin.", await post.Content.ReadAsStringAsync());
+    }
 }
