@@ -1,0 +1,122 @@
+@page "/cms/bakim"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using QuakeStream.Core.Querying
+@inject MaintenanceStore Store
+@inject TimeProvider Time
+
+<PageTitle>Bakım modu · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Bakım modu</h1>
+        <p class="adm-muted">Açıkken ziyaretçiler haritanın yerine bakım sayfasını görür. Yönetim paneli ve sağlık kontrolü çalışmaya devam eder.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(_active ? "warn" : "ok")">@(_active ? "● Bakımda" : "● Site açık")</span>
+</div>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="maintenance" OnValidSubmit="SaveAsync" class="adm-form" novalidate>
+        <DataAnnotationsValidator />
+        @if (_message is not null)
+        {
+            <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+        }
+
+        <label class="adm-switch">
+            <InputCheckbox @bind-Value="Input.Enabled" />
+            <span class="adm-switch-track" aria-hidden="true"></span>
+            <span><b>Bakım modunu aç</b><small>Ziyaretçiler 503 durum koduyla bakım sayfasını görür; arama motorları bunu geçici kesinti olarak anlar.</small></span>
+        </label>
+
+        <label class="adm-field">
+            <span>Mesaj (Türkçe)</span>
+            <InputTextArea @bind-Value="Input.MessageTr" rows="3" />
+            <ValidationMessage For="() => Input.MessageTr" class="adm-invalid" />
+        </label>
+        <label class="adm-field">
+            <span>Mesaj (English)</span>
+            <InputTextArea @bind-Value="Input.MessageEn" rows="3" />
+            <ValidationMessage For="() => Input.MessageEn" class="adm-invalid" />
+        </label>
+        <label class="adm-field">
+            <span>Tahmini bitiş <small>(isteğe bağlı, Türkiye saati; bu saatte bakım kendiliğinden kapanır)</small></span>
+            <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="Input.UntilLocal" />
+        </label>
+
+        <p class="adm-muted adm-note">
+            Önizleme: <a href="/cms/bakim/onizleme" target="_blank" rel="noopener">Türkçe</a> ·
+            <a href="/cms/bakim/onizleme?lang=en" target="_blank" rel="noopener">English</a>
+            @if (_state.ChangedAt is { } at)
+            {
+                <span> · Son değişiklik: @Dashboard.Local(at), @_state.ChangedBy</span>
+            }
+        </p>
+        @if (Store.MemoryOnly)
+        {
+            <p class="adm-alert adm-alert-warn">Ayar veritabanına yazılamadı; uygulama yeniden başlayana kadar geçerli. App_Data yazma iznini kontrol edin.</p>
+        }
+
+        <div class="adm-actionbar">
+            <span class="adm-muted">@(Input.Enabled ? "Kaydedince site bakım moduna geçer." : "Kaydedince site herkese açık olur.")</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    public sealed class MaintenanceInput
+    {
+        public bool Enabled { get; set; }
+
+        [Required(ErrorMessage = "Türkçe mesajı yazın."), MaxLength(500)]
+        public string MessageTr { get; set; } = MaintenanceState.DefaultTr;
+
+        [Required(ErrorMessage = "İngilizce mesajı yazın."), MaxLength(500)]
+        public string MessageEn { get; set; } = MaintenanceState.DefaultEn;
+
+        public DateTime? UntilLocal { get; set; }
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public MaintenanceInput? Input { get; set; }
+
+    private MaintenanceState _state = MaintenanceState.Off;
+    private bool _active;
+    private string? _message;
+    private bool _ok;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = await Store.LoadAsync();
+        _active = Store.IsActive(Time.GetUtcNow());
+        Input ??= new MaintenanceInput
+        {
+            Enabled = _state.Enabled,
+            MessageTr = _state.MessageTr,
+            MessageEn = _state.MessageEn,
+            UntilLocal = _state.Until is { } u ? QuakeText.ToTurkeyTime(u).DateTime : null,
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        var input = Input!;
+        DateTimeOffset? until = input.UntilLocal is { } local
+            ? new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), QuakeText.TurkeyOffset)
+            : null;
+        if (input.Enabled && until is { } end && end <= Time.GetUtcNow())
+        {
+            _ok = false;
+            _message = "Bitiş zamanı geçmişte olamaz.";
+            return;
+        }
+
+        _state = new MaintenanceState(input.Enabled, input.MessageTr.Trim(), input.MessageEn.Trim(), until, Time.GetUtcNow(), HttpContext.User.Identity?.Name);
+        await Store.SaveAsync(_state);
+        _active = Store.IsActive(Time.GetUtcNow());
+        _ok = true;
+        _message = _active ? "Bakım modu açıldı. Ziyaretçiler bakım sayfasını görüyor." : "Kaydedildi. Site herkese açık.";
+    }
+}

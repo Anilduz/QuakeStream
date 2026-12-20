@@ -2,6 +2,7 @@
 @* _Imports sets AdminLayout for this folder; a layout must not be its own layout. *@
 @layout QuakeStream.Web.Components.Layout.MainLayout
 @inject NavigationManager Nav
+@inject MaintenanceStore Maintenance
 
 <HeadContent>
     <meta name="robots" content="noindex, nofollow" />
@@ -24,6 +25,7 @@
             <p class="adm-nav-title">Genel</p>
             <a href="/cms" aria-current="@Current("/cms", exact: true)"><span class="ico" aria-hidden="true">◧</span>Özet</a>
             <a href="/cms/kaynaklar" aria-current="@Current("/cms/kaynaklar")"><span class="ico" aria-hidden="true">⇄</span>Veri kaynakları</a>
+            <a href="/cms/bakim" aria-current="@Current("/cms/bakim")"><span class="ico" aria-hidden="true">⛭</span>Bakım modu@(Maintenance.IsActive(DateTimeOffset.UtcNow) ? " ●" : "")</a>
             <p class="adm-nav-title">Kayıtlar</p>
             <a href="/cms/loglar" aria-current="@Current("/cms/loglar")"><span class="ico" aria-hidden="true">≡</span>Loglar</a>
             <a href="/cms/hatalar" aria-current="@Current("/cms/hatalar")"><span class="ico" aria-hidden="true">⚠</span>Hata logları</a>
@@ -54,6 +56,10 @@
         </header>
 
         <main id="adm-main" class="adm-main">
+            @if (Maintenance.IsActive(DateTimeOffset.UtcNow) && !Nav.ToBaseRelativePath(Nav.Uri).StartsWith("cms/bakim", StringComparison.Ordinal))
+            {
+                <p class="adm-banner" role="status">Site şu an <b>bakım modunda</b>; ziyaretçiler bakım sayfasını görüyor. <a href="/cms/bakim">Bakım ayarları →</a></p>
+            }
             @Body
         </main>
 
@@ -82,6 +88,7 @@
     private string Section => Path switch
     {
         "/cms/kaynaklar" => "Veri kaynakları",
+        "/cms/bakim" => "Bakım modu",
         "/cms/loglar" => "Loglar",
         "/cms/hatalar" => "Hata logları",
         "/cms/sifre" => "Şifre",

@@ -8,6 +8,7 @@
 @inject QuakeFeed Feed
 @inject LogStore Logs
 @inject IServiceProvider Services
+@inject StorageUsage Usage
 
 <PageTitle>Özet · QuakeStream yönetim</PageTitle>
 
@@ -25,7 +26,36 @@
     <div class="adm-stat"><span>Son başarılı çekim</span><b>@Ago(_status?.LastSuccess)</b><small>@(_status?.LastProvider ?? "henüz yok")</small></div>
     <div class="adm-stat @(_errors24 > 0 ? "adm-stat-bad" : null)"><span>Hatalar, 24 saat</span><b>@_errors24</b><small><a href="/cms/hatalar">Hata loglarına git →</a></small></div>
     <div class="adm-stat"><span>Bellekte</span><b>@_inMemory</b><small>son 30 gün</small></div>
-    <div class="adm-stat"><span>Veritabanı</span><b>@_dbSize</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? "SQLite, log kalıcı" : "yalnızca bellek")</small></div>
+    <div class="adm-stat"><span>Veritabanı</span><b>@StorageUsage.Format(_usage?.DatabaseBytes)</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? "SQLite, log kalıcı" : "yalnızca bellek")</small></div>
+</section>
+
+<section class="adm-card adm-usage">
+    <header class="adm-card-head">
+        <h2>Depolama ve kullanım</h2>
+        <span class="adm-muted">@(_usage is null ? "" : $"ölçüm: {Local(_usage.At)}")</span>
+    </header>
+    <div class="adm-usage-grid">
+        <dl>
+            <div><dt>Toplam kullanılan (site klasörü)</dt><dd>@StorageUsage.Format(_usage?.SiteBytes)</dd></div>
+            <div><dt>Uygulama dosyaları</dt><dd>@StorageUsage.Format(_usage is { SiteBytes: { } s, AppDataBytes: var d, LogFolderBytes: var l } ? s - (d ?? 0) - (l ?? 0) : null)</dd></div>
+            <div><dt>Veri klasörü (App_Data)</dt><dd>@StorageUsage.Format(_usage?.AppDataBytes)</dd></div>
+            <div><dt>Veritabanı dosyası</dt><dd>@StorageUsage.Format(_usage?.DatabaseBytes)</dd></div>
+            <div><dt>Sunucu logları (logs)</dt><dd>@StorageUsage.Format(_usage?.LogFolderBytes)</dd></div>
+        </dl>
+        <dl>
+            <div><dt>Depremler (tabloda)</dt><dd>@Count(_usage?.QuakeRows)</dd></div>
+            <div><dt>Log kayıtları</dt><dd>@Count(_usage?.LogRows)</dd></div>
+            <div><dt>Yönetici hesapları</dt><dd>@Count(_usage?.AdminRows)</dd></div>
+            <div><dt>Diskte boş alan</dt><dd>@(_usage?.DiskFreeBytes is { } f ? $"{StorageUsage.Format(f)} / {StorageUsage.Format(_usage.DiskTotalBytes)}" : "hosting göstermiyor")</dd></div>
+        </dl>
+    </div>
+    @if (_usage?.DataShare is { } share)
+    {
+        <div class="adm-meter" role="img" aria-label="Site klasörünün yüzde @((share * 100).ToString("0", CultureInfo.InvariantCulture))'i veri">
+            <span style="width:@((share * 100).ToString("0.#", CultureInfo.InvariantCulture))%"></span>
+        </div>
+        <p class="adm-muted adm-meter-note">Site klasörünün %@((share * 100).ToString("0", CultureInfo.InvariantCulture))'i veri. Depremler 30 gün, loglar 30 gün tutulur.</p>
+    }
 </section>
 
 <div class="adm-grid">
@@ -69,12 +99,14 @@
     private IngestionStatus? _status;
     private int _last24, _last24Tr, _errors24, _inMemory;
     private Earthquake? _strongestTr;
-    private string _dbSize = "–";
+    private StorageUsage.Snapshot? _usage;
     private IReadOnlyList<LogEntry> _recentErrors = [];
     private IReadOnlyList<Earthquake> _recentQuakes = [];
     private (string Text, string Css) _health = ("Bilinmiyor", "muted");
 
     internal static string Local(DateTimeOffset t) => QuakeText.ToTurkeyTime(t).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Count(long? n) => n is { } v ? v.ToString("#,0", CultureInfo.GetCultureInfo("tr-TR")) : "–";
 
     internal static string Ago(DateTimeOffset? t)
     {
@@ -101,13 +133,9 @@
         _errors24 = await Logs.CountSinceAsync(LogLevel.Error, since);
         _recentErrors = (await Logs.QueryAsync(LogLevel.Error, null, 1, 5)).Items;
 
-        if (Services.GetService<QuakeDatabase>()?.Path is { } path && File.Exists(path))
-        {
-            var bytes = new FileInfo(path).Length;
-            _dbSize = bytes > 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} MB" : $"{bytes / 1024.0:0} KB";
-        }
+        _usage = await Usage.GetAsync();
 
-        _health = _status switch
+        _health = Services.GetRequiredService<MaintenanceStore>().IsActive(DateTimeOffset.UtcNow) ? ("● Bakım modunda", "warn") : _status switch
         {
             null => ("Uzak API modu", "muted"),
             { LastSuccess: { } last } when DateTimeOffset.UtcNow - last < TimeSpan.FromMinutes(10) => ("● Veri akışı sağlıklı", "ok"),

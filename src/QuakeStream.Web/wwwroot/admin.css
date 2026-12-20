@@ -81,7 +81,7 @@ body:has(.adm), body:has(.adm-bare) { background: var(--adm-bg); }
 .adm-dl dd { margin: 0; }
 
 .adm-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
-.adm-table th { text-align: left; font-weight: 600; color: var(--adm-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; padding: 10px 14px; border-bottom: 1px solid var(--adm-line); background: var(--adm-raised); position: sticky; top: var(--adm-top); }
+.adm-table th { text-align: left; font-weight: 600; color: var(--adm-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; padding: 10px 14px; border-bottom: 1px solid var(--adm-line); background: var(--adm-raised); position: sticky; top: var(--adm-top); z-index: 5; }
 .adm-table td { padding: 10px 14px; border-bottom: 1px solid var(--adm-line); vertical-align: top; }
 .adm-table tr:last-child td { border-bottom: 0; }
 .adm-table tbody tr:hover { background: rgba(255,255,255,.02); }
@@ -107,8 +107,8 @@ body:has(.adm), body:has(.adm-bare) { background: var(--adm-bg); }
 .adm-field { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; }
 .adm-field > span { color: var(--adm-muted); font-weight: 500; }
 .adm-field-inline { gap: 4px; }
-.adm-field input, .adm-field select { font: inherit; font-size: .9rem; color: var(--adm-text); background: var(--adm-bg); border: 1px solid var(--adm-line); border-radius: 8px; padding: 10px 12px; min-height: 40px; }
-.adm-field input:focus, .adm-field select:focus { outline: 2px solid var(--adm-accent); outline-offset: 1px; border-color: transparent; }
+.adm-field input, .adm-field select, .adm-field textarea { font: inherit; font-size: .9rem; color: var(--adm-text); background: var(--adm-bg); border: 1px solid var(--adm-line); border-radius: 8px; padding: 10px 12px; min-height: 40px; }
+.adm-field input:focus, .adm-field select:focus, .adm-field textarea:focus { outline: 2px solid var(--adm-accent); outline-offset: 1px; border-color: transparent; }
 .adm-invalid, .validation-message { color: #ff6b61; font-size: .8rem; }
 .adm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: .88rem; font-weight: 600; border-radius: 8px; padding: 9px 16px; min-height: 40px; border: 1px solid transparent; cursor: pointer; text-decoration: none !important; }
 .adm-btn-primary { background: var(--adm-accent); color: #04141b !important; }
@@ -122,9 +122,12 @@ body:has(.adm), body:has(.adm-bare) { background: var(--adm-bg); }
 .adm-btn:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
 
 /* Sticky save bar at the bottom of the viewport. */
-.adm-actionbar { position: sticky; bottom: 0; z-index: 900; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
-    margin: 18px -20px -18px; padding: 12px 20px; background: rgba(18,21,28,.94); backdrop-filter: blur(8px);
+.adm-actionbar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+    margin: 18px -20px -18px; padding: 12px 20px; background: var(--adm-surface); box-shadow: 0 -10px 24px rgba(0,0,0,.35);
     border-top: 1px solid var(--adm-line); border-radius: 0 0 var(--adm-radius) var(--adm-radius); }
+/* Keyboard focus and in-page links never land under the sticky top bar or the save bar. */
+html:has(.adm-actionbar) { scroll-padding-bottom: 96px; }
+html:has(.adm-top) { scroll-padding-top: calc(var(--adm-top) + 16px); }
 .adm-actionbar .adm-muted { margin-right: auto; font-size: .8rem; }
 
 .adm-alert { border: 1px solid var(--adm-line); background: var(--adm-raised); border-radius: 10px; padding: 12px 14px; font-size: .88rem; margin: 0; }
@@ -158,3 +161,34 @@ body:has(.adm), body:has(.adm-bare) { background: var(--adm-bg); }
     .adm-table th { position: static; }
 }
 @media (prefers-reduced-motion: reduce) { .adm-side { transition: none; } }
+
+/* ---- Storage usage ---- */
+.adm-usage { margin-bottom: 18px; }
+.adm-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 28px; }
+.adm-usage dl { margin: 0; }
+.adm-usage dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--adm-line); font-size: .88rem; }
+.adm-usage dt { color: var(--adm-muted); }
+.adm-usage dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.adm-meter { height: 8px; border-radius: 4px; background: var(--adm-raised); margin-top: 14px; overflow: hidden; }
+.adm-meter span { display: block; height: 100%; background: var(--adm-accent); border-radius: 4px; }
+.adm-meter-note { font-size: .78rem; margin: 6px 0 0; }
+
+/* ---- Maintenance ---- */
+.adm-banner { margin: 0 0 18px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,149,0,.5); background: rgba(255,149,0,.08); font-size: .88rem; }
+.adm-switch { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; padding: 4px 0 8px; }
+.adm-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.adm-switch-track { flex: none; position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--adm-line); transition: background .15s; margin-top: 2px; }
+.adm-switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.adm-switch input:checked + .adm-switch-track { background: #ff9500; }
+.adm-switch input:checked + .adm-switch-track::after { transform: translateX(18px); }
+.adm-switch input:focus-visible + .adm-switch-track { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+.adm-switch small { display: block; color: var(--adm-muted); font-size: .8rem; margin-top: 2px; }
+.adm-form textarea { resize: vertical; min-height: 72px; }
+.adm-note { font-size: .82rem; margin: 0; }
+
+/* On phones the save bar keeps only its buttons, on one line, so it covers as little of the form as possible. */
+@media (max-width: 560px) {
+    .adm-actionbar { flex-wrap: nowrap; padding: 10px 16px; }
+    .adm-actionbar .adm-muted { display: none; }
+    .adm-actionbar .adm-btn { flex: 1; text-align: center; justify-content: center; }
+}
