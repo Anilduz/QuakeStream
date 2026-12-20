@@ -6,6 +6,7 @@ using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
 using QuakeStream.Web.Services.Push;
+using QuakeStream.Web.Services.Social;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,10 +58,18 @@ builder.Services.AddSingleton<TrafficGuard>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrafficCircuitHandler>();
 builder.Services.AddOutputCache(o => o.AddPolicy(LitePageCachePolicy.Name, new LitePageCachePolicy()));
 // Web Push: alerts reach subscribers even when the site is closed (only with their explicit consent).
+builder.Services.AddSingleton<SiteAddress>();
 builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton<PushDispatcher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PushDispatcher>());
-builder.Services.AddHttpClient(PushDispatcher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+// No request logging: push addresses identify a subscriber's browser.
+builder.Services.AddHttpClient(PushDispatcher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
+// Telegram and X: notable new earthquakes are posted once the owner enters the keys in /cms/paylasim.
+builder.Services.AddSingleton<SocialStore>();
+builder.Services.AddSingleton<SocialPoster>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SocialPoster>());
+// No request logging: Telegram puts the bot token in the address.
+builder.Services.AddHttpClient(SocialPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
@@ -68,6 +77,7 @@ var app = builder.Build();
 
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
 await app.Services.GetRequiredService<PushStore>().LoadAsync();
+await app.Services.GetRequiredService<SocialStore>().LoadAsync();
 
 if (localSettingsError is not null)
 {
@@ -97,6 +107,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseHttpsRedirection();
+
+app.Use((ctx, next) =>
+{
+    ctx.RequestServices.GetRequiredService<SiteAddress>().Learn(ctx.Request);
+    return next(ctx);
+});
 
 // Visitors get a 503 page while maintenance is on; /cms, /healthz and static files stay available.
 app.UseMaintenanceMode();

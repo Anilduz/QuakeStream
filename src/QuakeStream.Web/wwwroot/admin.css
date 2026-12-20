@@ -205,3 +205,10 @@ html:has(.adm-top) { scroll-padding-top: calc(var(--adm-top) + 16px); }
 .adm h1 { font-family: var(--font-num); font-weight: 600; letter-spacing: -.01em; }
 .adm-stat b { font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; }
 .adm-top-user .theme-toggle { margin-right: 4px; }
+
+/* Telegram and X page */
+.adm-h2 { font-family: var(--font-num); font-size: 1.05rem; font-weight: 600; margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--adm-border); }
+.adm-form .adm-h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 4px; }
+.adm-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.adm-check { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
+.adm-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

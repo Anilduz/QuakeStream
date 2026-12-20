@@ -327,4 +327,49 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
 
         Assert.False(guard.IsLiteNow);
     }
+
+    [Fact]
+    public async Task Social_page_keeps_secrets_out_of_the_page()
+    {
+        var client = await SignedInAsync();
+        var store = _factory.Services.GetRequiredService<QuakeStream.Web.Services.Social.SocialStore>();
+        try
+        {
+            var token = await TokenAsync(client, "/cms/paylasim");
+            var save = await client.PostAsync("/cms/paylasim", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["_handler"] = "social",
+                ["__RequestVerificationToken"] = token,
+                ["Input.TelegramEnabled"] = "true",
+                ["Input.TelegramBotToken"] = "999:gizli-deger",
+                ["Input.TelegramChatId"] = "@kanal",
+                ["Input.MinMagnitudeTurkey"] = "4",
+                ["Input.MinMagnitudeWorld"] = "6.5",
+                ["Input.MaxPostsPerHour"] = "6",
+            }));
+            var html = await save.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+            Assert.Contains("Telegram paylaşımı açık", html);
+            Assert.DoesNotContain("gizli-deger", html);
+            Assert.True(store.Current.TelegramReady);
+
+            // Saving again with the field empty keeps the stored token.
+            token = await TokenAsync(client, "/cms/paylasim");
+            var page = await client.GetStringAsync("/cms/paylasim");
+            Assert.DoesNotContain("gizli-deger", page);
+            Assert.Contains("· kayıtlı", page);
+            await client.PostAsync("/cms/paylasim", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["_handler"] = "social", ["__RequestVerificationToken"] = token, ["Input.TelegramEnabled"] = "true",
+                ["Input.TelegramChatId"] = "@kanal", ["Input.MinMagnitudeTurkey"] = "4", ["Input.MinMagnitudeWorld"] = "6.5", ["Input.MaxPostsPerHour"] = "6",
+            }));
+            Assert.Equal("999:gizli-deger", store.Current.TelegramBotToken);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/cms/bildirimler")).StatusCode);
+        }
+        finally
+        {
+            await store.SaveAsync(new QuakeStream.Web.Services.Social.SocialSettings());
+        }
+    }
 }

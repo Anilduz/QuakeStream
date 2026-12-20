@@ -18,6 +18,7 @@ public sealed partial class PushDispatcher(
     PushStore store,
     IHttpClientFactory http,
     IConfiguration config,
+    SiteAddress site,
     TimeProvider time,
     ILogger<PushDispatcher> logger) : BackgroundService
 {
@@ -25,7 +26,7 @@ public sealed partial class PushDispatcher(
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(20);
 
     private readonly Channel<Earthquake> _queue = Channel.CreateBounded<Earthquake>(new BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.DropOldest });
-    private readonly List<Earthquake> _announced = [];
+    private readonly EventDeduplicator _announced = new(MaxAge * 2);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _tests = new(StringComparer.Ordinal);
 
     public const string HttpClientName = "push";
@@ -74,7 +75,7 @@ public sealed partial class PushDispatcher(
         }
 
         // A second report of the same event only reaches those whose threshold the first one missed.
-        var announcedAt = AlreadyAnnounced(quake, now);
+        var announcedAt = _announced.Seen(quake, now);
         var subscribers = (await store.ForMagnitudeAsync(quake.Magnitude, ct))
             .Where(s => Wants(s, quake) && (announcedAt is not { } m || s.MinMagnitude > m))
             .ToList();
@@ -105,23 +106,6 @@ public sealed partial class PushDispatcher(
             PushRegion.Province => inTurkey && QuakeText.Fold(QuakeText.ProvinceOf(q)) == QuakeText.Fold(s.Province),
             _ => false,
         };
-    }
-
-    /// <summary>
-    /// AFAD, Kandilli and USGS often report the same event minutes apart, with slightly different
-    /// magnitudes. Returns the largest magnitude already announced for this event (same id, or
-    /// within 2 minutes and 100 km), or null for a new event.
-    /// </summary>
-    private double? AlreadyAnnounced(Earthquake q, DateTimeOffset now)
-    {
-        lock (_announced)
-        {
-            _announced.RemoveAll(a => now - a.OccurredAt > MaxAge * 2);
-            var same = _announced.Where(a => a.Id == q.Id
-                || (Math.Abs((a.OccurredAt - q.OccurredAt).TotalMinutes) <= 2 && Geo.DistanceKm(a, q) <= 100)).ToList();
-            _announced.Add(q);
-            return same.Count == 0 ? null : same.Max(a => a.Magnitude);
-        }
     }
 
     /// <summary>A sample message to one subscriber, at most once a minute.</summary>
@@ -203,7 +187,7 @@ public sealed partial class PushDispatcher(
     }
 
     private string Subject =>
-        config["Push:Subject"] ?? (config["Site:BaseUrl"] is { Length: > 0 } site ? site.TrimEnd('/') : "https://localhost");
+        config["Push:Subject"] ?? site.Current ?? "https://localhost";
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Push: {QuakeId} sent to {Sent} of {Total} subscribers")]
     private partial void LogAnnounced(string quakeId, int sent, int total);
