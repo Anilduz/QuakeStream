@@ -276,4 +276,55 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
         var en = await Client().GetStringAsync("/en/privacy");
         Assert.Contains("Google Analytics", en);
     }
+
+    [Fact]
+    public async Task Light_view_is_static_cached_and_keeps_filters_in_the_address()
+    {
+        var normal = await Client().GetStringAsync("/");
+        Assert.Contains("Blazor:{\"type\":\"server\"", normal);
+        Assert.DoesNotContain("id=\"qs-lite\"", normal);
+
+        var first = await Client().GetAsync("/?hafif=1&aralik=24h&min=4");
+        var html = await first.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Blazor:{\"type\":\"server\"", html);
+        Assert.Contains("id=\"qs-lite\"", html);
+        Assert.Contains("js/quakeLite.js", html);
+        Assert.Contains("\"hours\":24", html);
+        Assert.Contains("\"minMagnitude\":4", html);
+        Assert.Contains("hafif görünüm", html);
+        Assert.Contains("method=\"get\"", html);
+
+        var second = await Client().GetAsync("/?hafif=1&aralik=24h&min=4");
+        Assert.True(second.Headers.Age is not null, "second request should come from the output cache");
+
+        var en = await Client().GetStringAsync("/en?lite=1");
+        Assert.Contains("light view", en);
+    }
+
+    [Fact]
+    public async Task Traffic_page_switches_light_mode_for_everyone()
+    {
+        var client = await SignedInAsync();
+        var guard = _factory.Services.GetRequiredService<TrafficGuard>();
+        try
+        {
+            var token = await TokenAsync(client, "/cms/trafik");
+            var save = await client.PostAsync("/cms/trafik", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["_handler"] = "traffic",
+                ["__RequestVerificationToken"] = token,
+                ["Input.Mode"] = "Always",
+                ["Input.MaxLiveVisitors"] = "150",
+            }));
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+            Assert.True(guard.IsLiteNow);
+            Assert.Contains("id=\"qs-lite\"", await Client().GetStringAsync("/?x=1"));
+        }
+        finally
+        {
+            await guard.SaveAsync(TrafficState.Default);
+        }
+
+        Assert.False(guard.IsLiteNow);
+    }
 }

@@ -50,10 +50,17 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<StorageUsage>();
 builder.Services.AddSingleton<MaintenanceStore>();
 builder.Services.AddSingleton<AnalyticsSettings>();
+
+// Light mode for traffic spikes: count interactive visitors, cache the static map page briefly.
+builder.Services.AddSingleton<TrafficGuard>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrafficCircuitHandler>();
+builder.Services.AddOutputCache(o => o.AddPolicy(LitePageCachePolicy.Name, new LitePageCachePolicy()));
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
 
 if (localSettingsError is not null)
 {
@@ -90,6 +97,10 @@ if (standalone)
 {
     app.UseQuakePublicApi();
 }
+else
+{
+    app.UseOutputCache();
+}
 
 app.UseAntiforgery();
 app.MapStaticAssets();
@@ -99,6 +110,7 @@ app.MapGet("/cms/bakim/onizleme", async (MaintenanceStore store, string? lang) =
     .ExcludeFromDescription();
 
 app.MapRazorComponents<App>()
+    .CacheOutput(LitePageCachePolicy.Name)
     .AddInteractiveServerRenderMode();
 
 if (standalone)

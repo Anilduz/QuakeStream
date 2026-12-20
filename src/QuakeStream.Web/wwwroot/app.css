@@ -76,9 +76,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .row .filter { flex: 1; min-width: 120px; }
 select { width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: .85rem; }
 .seg { display: inline-grid; grid-auto-flow: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg button { background: transparent; color: var(--muted); border: 0; padding: 8px 12px; font: inherit; font-size: .8rem; cursor: pointer; min-height: 36px; }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button.on { background: #1b2a33; color: var(--accent); font-weight: 600; }
+.seg button, .seg label { display: grid; place-items: center; background: transparent; color: var(--muted); border: 0; padding: 8px 12px; font: inherit; font-size: .8rem; cursor: pointer; min-height: 36px; }
+.seg button + button, .seg label + label { border-left: 1px solid var(--line); }
+.seg label:has(input:checked), .seg label:focus-within { outline: none; }
+.seg button.on, .seg label:has(input:checked) { background: #1b2a33; color: var(--accent); font-weight: 600; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: .82rem; color: var(--text); cursor: pointer; }
 .check input { margin-top: 2px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
 .consent { color: var(--muted); margin: 6px 0; }
@@ -167,3 +168,6 @@ select { width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border:
 .crumbs { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .lead { color: #cfd3dc; margin: 14px 0 0; }
 .qs-consent-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
+.lite-note { margin: 0 16px 10px; }
+.state-lite { color: var(--muted); }

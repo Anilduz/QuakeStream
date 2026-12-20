@@ -1,0 +1,89 @@
+@page "/cms/trafik"
+@attribute [Authorize]
+@using QuakeStream.Web.Services
+@inject TrafficGuard Traffic
+@inject TimeProvider Time
+
+<PageTitle>Yoğun trafik · QuakeStream yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Yoğun trafik koruması</h1>
+        <p class="adm-muted">Büyük bir depremde ziyaretçi sayısı bir anda katlanır. Eşik aşılınca harita sayfası canlı bağlantı yerine
+            önbellekten sunulan hafif görünüme geçer; liste ve harita dakikada bir kendiliğinden yenilenir.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(Traffic.IsLiteNow ? "warn" : "ok")">@(Traffic.IsLiteNow ? "● Hafif görünüm açık" : "● Normal görünüm")</span>
+</div>
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Canlı ziyaretçi</span><b>@Traffic.LiveVisitors</b><small>şu an bağlı</small></div>
+    <div class="adm-stat"><span>En yüksek</span><b>@Traffic.PeakVisitors</b><small>uygulama açıldığından beri</small></div>
+    <div class="adm-stat"><span>Hafif sayfa</span><b>@Traffic.LitePagesServed</b><small>sunulan (önbellek hariç)</small></div>
+</section>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="traffic" OnValidSubmit="SaveAsync" class="adm-form" novalidate>
+        <DataAnnotationsValidator />
+        @if (_message is not null)
+        {
+            <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+        }
+        <fieldset class="adm-choices">
+            <legend>Mod</legend>
+            <InputRadioGroup @bind-Value="Input.Mode">
+                <label><InputRadio Value="LiteMode.Auto" /> <span><b>Otomatik</b><small>Canlı ziyaretçi sayısı eşiği geçince hafif görünüme geçer, düşünce geri döner.</small></span></label>
+                <label><InputRadio Value="LiteMode.Always" /> <span><b>Her zaman hafif</b><small>Sunucu zorlanıyorsa ya da büyük bir deprem bekleniyorsa elle açın.</small></span></label>
+                <label><InputRadio Value="LiteMode.Never" /> <span><b>Kapalı</b><small>Her ziyaretçi canlı bağlantıyla bağlanır.</small></span></label>
+            </InputRadioGroup>
+        </fieldset>
+        <label class="adm-field">
+            <span>Eşik: canlı ziyaretçi sayısı <small>(paylaşımlı hostingte 100-200 arası önerilir)</small></span>
+            <InputNumber @bind-Value="Input.MaxLiveVisitors" min="10" max="5000" />
+            <ValidationMessage For="() => Input.MaxLiveVisitors" class="adm-invalid" />
+        </label>
+        <p class="adm-muted adm-note">Önizleme: <a href="/?hafif=1" target="_blank" rel="noopener">hafif görünüm</a>. Cloudflare'de ana sayfa için kısa süreli HTML önbelleği kuralı eklenirse yük daha da azalır.</p>
+        @if (Traffic.MemoryOnly)
+        {
+            <p class="adm-alert adm-alert-warn">Ayar veritabanına yazılamadı; uygulama yeniden başlayana kadar geçerli.</p>
+        }
+        <div class="adm-actionbar">
+            <span class="adm-muted">Kaydedince hemen geçerli olur.</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    public sealed class TrafficInput
+    {
+        public LiteMode Mode { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(10, 5000, ErrorMessage = "10 ile 5000 arasında bir sayı girin.")]
+        public int MaxLiveVisitors { get; set; } = TrafficState.DefaultMaxLiveVisitors;
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public TrafficInput? Input { get; set; }
+
+    private string? _message;
+    private bool _ok;
+
+    protected override void OnInitialized()
+    {
+        var s = Traffic.State;
+        Input ??= new TrafficInput { Mode = s.Mode, MaxLiveVisitors = s.MaxLiveVisitors };
+    }
+
+    private async Task SaveAsync()
+    {
+        await Traffic.SaveAsync(new TrafficState(Input!.Mode, Input.MaxLiveVisitors, Time.GetUtcNow(), HttpContext.User.Identity?.Name));
+        _ok = true;
+        _message = Input.Mode switch
+        {
+            LiteMode.Always => "Kaydedildi. Harita sayfası şu an hafif görünümde.",
+            LiteMode.Never => "Kaydedildi. Hafif görünüm kapalı.",
+            _ => $"Kaydedildi. {Input.MaxLiveVisitors} canlı ziyaretçide hafif görünüme geçilecek.",
+        };
+    }
+}
