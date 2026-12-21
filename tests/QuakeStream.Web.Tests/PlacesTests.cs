@@ -27,7 +27,7 @@ public sealed class PlacesTests : IClassFixture<PlacesTests.Factory>
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder
                 .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseSetting("Storage:Path", Path.Combine(_dir, "test.db"))
+                .UseTestDatabase(_dir)
                 .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .ConfigureServices(services => services.RemoveAll<IHostedService>());
 

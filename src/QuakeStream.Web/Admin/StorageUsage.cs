@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -42,7 +42,7 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
             }
 
             var root = environment.ContentRootPath;
-            var dbPath = database.Path;
+            var dbPath = database.FilePath;
             var appData = dbPath is null ? null : Path.GetDirectoryName(Path.GetFullPath(dbPath));
             long? dbBytes = null;
             if (dbPath is not null)
@@ -50,6 +50,11 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
                 // SQLite in WAL mode keeps recent writes in side files; count them too.
                 dbBytes = new[] { dbPath, dbPath + "-wal", dbPath + "-shm" }
                     .Select(FileSize).Where(s => s is not null).Sum(s => s!.Value);
+            }
+
+            if (database.IsSqlServer)
+            {
+                dbBytes = await SqlServerSizeAsync(ct);
             }
 
             var (free, total) = Disk(root);
@@ -85,15 +90,14 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
 
     private async Task<(long?, long?, long?)> CountRowsAsync(CancellationToken ct)
     {
-        if (database.ConnectionString is not { } cs || database.Path is not { } path || !File.Exists(path))
+        if (!database.MayHaveData)
         {
             return (null, null, null);
         }
 
         try
         {
-            await using var c = new SqliteConnection(cs);
-            await c.OpenAsync(ct);
+            await using var c = await database.OpenAsync(ct);
             return (await CountAsync(c, "quakes", ct), await CountAsync(c, "logs", ct), await CountAsync(c, "admins", ct));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -102,11 +106,29 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         }
     }
 
-    private static async Task<long?> CountAsync(SqliteConnection c, string table, CancellationToken ct)
+    /// <summary>Data and log file size of the SQL Server database (pages of 8 KB).</summary>
+    private async Task<long?> SqlServerSizeAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var c = await database.OpenAsync(ct);
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT CAST(SUM(CAST(size AS BIGINT)) * 8192 AS BIGINT) FROM sys.database_files";
+            return await cmd.ExecuteScalarAsync(ct) is { } v and not DBNull ? Convert.ToInt64(v) : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<long?> CountAsync(DbConnection c, string table, CancellationToken ct)
     {
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $name";
-        cmd.Parameters.AddWithValue("$name", table);
+        cmd.CommandText = database.IsSqlServer
+            ? "SELECT CASE WHEN OBJECT_ID(@name, N'U') IS NULL THEN 0 ELSE 1 END"
+            : "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @name";
+        cmd.Param("name", table);
         if (Convert.ToInt64(await cmd.ExecuteScalarAsync(ct)) == 0)
         {
             return null;

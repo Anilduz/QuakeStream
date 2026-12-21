@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 
@@ -35,11 +35,11 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
 
     private byte[]? _key;
 
-    public bool IsAvailable => database.ConnectionString is not null && _key is not null;
+    public bool IsAvailable => database.IsEnabled && _key is not null;
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
-        if (database.ConnectionString is null)
+        if (!database.IsEnabled)
         {
             return;
         }
@@ -56,7 +56,7 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
 
             _key = Convert.FromBase64String(stored);
         }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or FormatException or JsonException)
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException or FormatException or JsonException)
         {
             logger.LogWarning(ex, "E-mail alert key could not be loaded; e-mail alerts are off");
             _key = null;
@@ -73,23 +73,23 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var pending = JsonSerializer.Serialize(new Pending(prefs.MinMagnitude, prefs.Region, AlertFilter.Join(prefs.Provinces), prefs.Lang, now.ToUnixTimeMilliseconds()));
         await using var c = await OpenAsync(ct);
-        await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
 
         long? id = null;
         await using (var find = c.CreateCommand())
         {
             find.Transaction = tx;
-            find.CommandText = "SELECT id, confirm_sent_at FROM email_alerts WHERE email = $email";
-            find.Parameters.AddWithValue("$email", email);
+            find.CommandText = "SELECT id, confirm_sent_at FROM email_alerts WHERE email = @email";
+            find.Param("email", email);
             await using var r = await find.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct))
             {
-                if (!r.IsDBNull(1) && now - DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(1)) < ConfirmCooldown)
+                if (!r.IsDBNull(1) && now - DateTimeOffset.FromUnixTimeMilliseconds(r.Long(1)) < ConfirmCooldown)
                 {
                     return null;
                 }
 
-                id = r.GetInt64(0);
+                id = r.Long(0);
             }
         }
 
@@ -108,33 +108,35 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
             }
 
             // New address: settings are stored, but nothing is sent to it except the confirmation until it is confirmed.
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 INSERT INTO email_alerts (email, min_magnitude, region, provinces, lang, consent_at, created_at, confirmed_at, token_hash, token_expires, pending, confirm_sent_at)
-                VALUES ($email, $min, $region, $provinces, $lang, $now, $now, NULL, $hash, $expires, $pending, $now)
-                RETURNING id
+                {(database.IsSqlServer ? "OUTPUT INSERTED.id" : "")}
+                VALUES (@email, @min, @region, @provinces, @lang, @now, @now, NULL, @hash, @expires, @pending, @now)
+                {(database.IsSqlServer ? "" : "RETURNING id")}
                 """;
-            cmd.Parameters.AddWithValue("$email", email);
-            cmd.Parameters.AddWithValue("$min", prefs.MinMagnitude);
-            cmd.Parameters.AddWithValue("$region", prefs.Region);
-            cmd.Parameters.AddWithValue("$provinces", (object?)AlertFilter.Join(prefs.Provinces) ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$lang", prefs.Lang);
+            cmd.Param("email", email);
+            cmd.Param("min", prefs.MinMagnitude);
+            cmd.Param("region", prefs.Region);
+            cmd.Param("provinces", (object?)AlertFilter.Join(prefs.Provinces) ?? DBNull.Value);
+            cmd.Param("lang", prefs.Lang);
         }
         else
         {
             // Known address (confirmed or not): the new settings wait in "pending" until the link is used,
             // so nobody can change someone else's alerts by typing their address.
-            cmd.CommandText = """
-                UPDATE email_alerts SET token_hash = $hash, token_expires = $expires, pending = $pending, confirm_sent_at = $now
-                WHERE id = $id
-                RETURNING id
+            cmd.CommandText = $"""
+                UPDATE email_alerts SET token_hash = @hash, token_expires = @expires, pending = @pending, confirm_sent_at = @now
+                {(database.IsSqlServer ? "OUTPUT INSERTED.id" : "")}
+                WHERE id = @id
+                {(database.IsSqlServer ? "" : "RETURNING id")}
                 """;
-            cmd.Parameters.AddWithValue("$id", id.Value);
+            cmd.Param("id", id.Value);
         }
 
-        cmd.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue("$hash", Hash(token));
-        cmd.Parameters.AddWithValue("$expires", (now + ConfirmWindow).ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue("$pending", pending);
+        cmd.Param("now", now.ToUnixTimeMilliseconds());
+        cmd.Param("hash", Hash(token));
+        cmd.Param("expires", (now + ConfirmWindow).ToUnixTimeMilliseconds());
+        cmd.Param("pending", pending);
         var newId = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
         await tx.CommitAsync(ct);
         return new EmailConfirmation(newId, email, token, prefs.Lang);
@@ -150,9 +152,9 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
 
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id, pending FROM email_alerts WHERE token_hash = $hash AND token_expires > $now";
-        cmd.Parameters.AddWithValue("$hash", Hash(token));
-        cmd.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
+        cmd.CommandText = "SELECT id, pending FROM email_alerts WHERE token_hash = @hash AND token_expires > @now";
+        cmd.Param("hash", Hash(token));
+        cmd.Param("now", now.ToUnixTimeMilliseconds());
         long id;
         Pending? p;
         await using (var r = await cmd.ExecuteReaderAsync(ct))
@@ -162,27 +164,27 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
                 return null;
             }
 
-            id = r.GetInt64(0);
+            id = r.Long(0);
             p = r.IsDBNull(1) ? null : JsonSerializer.Deserialize<Pending>(r.GetString(1));
         }
 
         await using var update = c.CreateCommand();
         update.CommandText = """
             UPDATE email_alerts SET
-                min_magnitude = COALESCE($min, min_magnitude), region = COALESCE($region, region),
-                provinces = CASE WHEN $hasPending THEN $provinces ELSE provinces END,
-                lang = COALESCE($lang, lang), consent_at = COALESCE($consent, consent_at),
-                confirmed_at = COALESCE(confirmed_at, $now), token_hash = NULL, token_expires = NULL, pending = NULL
-            WHERE id = $id
+                min_magnitude = COALESCE(@min, min_magnitude), region = COALESCE(@region, region),
+                provinces = CASE WHEN @hasPending = 1 THEN @provinces ELSE provinces END,
+                lang = COALESCE(@lang, lang), consent_at = COALESCE(@consent, consent_at),
+                confirmed_at = COALESCE(confirmed_at, @now), token_hash = NULL, token_expires = NULL, pending = NULL
+            WHERE id = @id
             """;
-        update.Parameters.AddWithValue("$id", id);
-        update.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
-        update.Parameters.AddWithValue("$hasPending", p is not null);
-        update.Parameters.AddWithValue("$min", (object?)p?.MinMagnitude ?? DBNull.Value);
-        update.Parameters.AddWithValue("$region", (object?)p?.Region ?? DBNull.Value);
-        update.Parameters.AddWithValue("$provinces", (object?)p?.Provinces ?? DBNull.Value);
-        update.Parameters.AddWithValue("$lang", (object?)p?.Lang ?? DBNull.Value);
-        update.Parameters.AddWithValue("$consent", (object?)p?.ConsentAt ?? DBNull.Value);
+        update.Param("id", id);
+        update.Param("now", now.ToUnixTimeMilliseconds());
+        update.Param("hasPending", p is not null ? 1 : 0);
+        update.Param("min", (object?)p?.MinMagnitude ?? DBNull.Value);
+        update.Param("region", (object?)p?.Region ?? DBNull.Value);
+        update.Param("provinces", (object?)p?.Provinces ?? DBNull.Value);
+        update.Param("lang", (object?)p?.Lang ?? DBNull.Value);
+        update.Param("consent", (object?)p?.ConsentAt ?? DBNull.Value);
         await update.ExecuteNonQueryAsync(ct);
         return await FindAsync(c, id, ct);
     }
@@ -203,8 +205,8 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
         }
 
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM email_alerts WHERE id = $id";
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.CommandText = "DELETE FROM email_alerts WHERE id = @id";
+        cmd.Param("id", id);
         await cmd.ExecuteNonQueryAsync(ct);
         return row.Prefs.Lang;
     }
@@ -221,8 +223,8 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = Select + " WHERE confirmed_at IS NOT NULL AND min_magnitude <= $mag";
-        cmd.Parameters.AddWithValue("$mag", magnitude);
+        cmd.CommandText = Select + " WHERE confirmed_at IS NOT NULL AND min_magnitude <= @mag";
+        cmd.Param("mag", magnitude);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<EmailSubscriber>();
         while (await r.ReadAsync(ct))
@@ -239,17 +241,17 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            DELETE FROM email_alerts WHERE confirmed_at IS NULL AND created_at <= $cutoff;
-            UPDATE email_alerts SET token_hash = NULL, token_expires = NULL, pending = NULL WHERE confirmed_at IS NOT NULL AND token_expires <= $now;
+            DELETE FROM email_alerts WHERE confirmed_at IS NULL AND created_at <= @cutoff;
+            UPDATE email_alerts SET token_hash = NULL, token_expires = NULL, pending = NULL WHERE confirmed_at IS NOT NULL AND token_expires <= @now;
             """;
-        cmd.Parameters.AddWithValue("$cutoff", (now - ConfirmWindow).ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
+        cmd.Param("cutoff", (now - ConfirmWindow).ToUnixTimeMilliseconds());
+        cmd.Param("now", now.ToUnixTimeMilliseconds());
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<EmailAlertCounts> CountsAsync(CancellationToken ct = default)
     {
-        if (database.ConnectionString is null)
+        if (!database.IsEnabled)
         {
             return new EmailAlertCounts(0, 0, 0, 0, 0);
         }
@@ -258,70 +260,57 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
         await using var cmd = c.CreateCommand();
         cmd.CommandText = """
             SELECT
-                COALESCE(SUM(confirmed_at IS NOT NULL), 0), COALESCE(SUM(confirmed_at IS NULL), 0),
-                COALESCE(SUM(confirmed_at IS NOT NULL AND region = 'tr'), 0),
-                COALESCE(SUM(confirmed_at IS NOT NULL AND region = 'province'), 0),
-                COALESCE(SUM(confirmed_at IS NOT NULL AND region = 'world'), 0)
+                COALESCE(SUM(CASE WHEN confirmed_at IS NOT NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN confirmed_at IS NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN confirmed_at IS NOT NULL AND region = 'tr' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN confirmed_at IS NOT NULL AND region = 'province' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN confirmed_at IS NOT NULL AND region = 'world' THEN 1 ELSE 0 END), 0)
             FROM email_alerts
             """;
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
-        return new EmailAlertCounts(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4));
+        return new EmailAlertCounts(r.Int(0), r.Int(1), r.Int(2), r.Int(3), r.Int(4));
     }
 
     private sealed record Pending(double MinMagnitude, string Region, string? Provinces, string Lang, long ConsentAt);
 
     private const string Select = "SELECT id, email, min_magnitude, region, provinces, lang FROM email_alerts";
 
-    private static EmailSubscriber Read(SqliteDataReader r) => new(
-        r.GetInt64(0), r.GetString(1),
-        new EmailAlertPrefs(r.GetDouble(2), r.GetString(3), AlertFilter.Split(r.IsDBNull(4) ? null : r.GetString(4)), r.GetString(5)));
+    private static EmailSubscriber Read(DbDataReader r) => new(
+        r.Long(0), r.GetString(1),
+        new EmailAlertPrefs(r.Double(2), r.GetString(3), AlertFilter.Split(r.IsDBNull(4) ? null : r.GetString(4)), r.GetString(5)));
 
-    private static async Task<EmailSubscriber?> FindAsync(SqliteConnection c, long id, CancellationToken ct, bool confirmedOnly = true)
+    private static async Task<EmailSubscriber?> FindAsync(DbConnection c, long id, CancellationToken ct, bool confirmedOnly = true)
     {
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = Select + " WHERE id = $id" + (confirmedOnly ? " AND confirmed_at IS NOT NULL" : "");
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.CommandText = Select + " WHERE id = @id" + (confirmedOnly ? " AND confirmed_at IS NOT NULL" : "");
+        cmd.Param("id", id);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
 
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    private async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        if (database.ConnectionString is not { } cs)
-        {
-            throw new InvalidOperationException("Storage is off.");
-        }
-
-        var dir = Path.GetDirectoryName(Path.GetFullPath(database.Path!));
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        var c = new SqliteConnection(cs);
-        await c.OpenAsync(ct);
+        var c = await database.OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS email_alerts (
-                id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                email           TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                min_magnitude   REAL NOT NULL,
-                region          TEXT NOT NULL,
-                provinces       TEXT NULL,
-                lang            TEXT NOT NULL,
-                consent_at      INTEGER NOT NULL,
-                created_at      INTEGER NOT NULL,
-                confirmed_at    INTEGER NULL,
-                token_hash      TEXT NULL,
-                token_expires   INTEGER NULL,
-                pending         TEXT NULL,
-                confirm_sent_at INTEGER NULL
-            );
-            CREATE INDEX IF NOT EXISTS ix_email_alerts_token ON email_alerts (token_hash);
-            """;
+        cmd.CommandText = database.CreateTable("email_alerts", """
+                id              {id},
+                email           {key} {nocase} NOT NULL UNIQUE,
+                min_magnitude   {real} NOT NULL,
+                region          {key} NOT NULL,
+                provinces       {text} NULL,
+                lang            {key} NOT NULL,
+                consent_at      {int} NOT NULL,
+                created_at      {int} NOT NULL,
+                confirmed_at    {int} NULL,
+                token_hash      {key} NULL,
+                token_expires   {int} NULL,
+                pending         {text} NULL,
+                confirm_sent_at {int} NULL
+            """)
+            + database.CreateIndex("ix_email_alerts_token", "email_alerts", "token_hash");
         await cmd.ExecuteNonQueryAsync(ct);
         return c;
     }

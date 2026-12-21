@@ -62,7 +62,7 @@ public sealed class SocialStore(QuakeDatabase database, IConfiguration config, I
         {
             _saved = await SettingsTable.LoadAsync<SocialSettings>(database, "social", ct) ?? new SocialSettings();
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Social posting settings could not be loaded");
         }

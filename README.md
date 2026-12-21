@@ -19,7 +19,8 @@ minutes after the first report) and pushes every change to the browser the momen
 - **Push, not poll**: the browser never polls; changes travel API → SignalR → Blazor circuit → JS.
 - **Revision aware**: events are upserted by id; clients are told whether an event is new or a revision.
 - **Provider fallback**: AFAD first, then Kandilli Observatory, then USGS. Providers are behind one `IEarthquakeSource` interface; the same event reported by two providers is stored once.
-- **Durable history**: events are saved to a SQLite file (`App_Data/quakestream.db`, no database server or password) and the last 30 days are restored on startup, so a recycled app pool opens with a full map.
+- **Durable history**: events, the archive, subscribers and settings are saved to SQL Server when `ConnectionStrings:Depremler` is set in the server's `appsettings.Local.json`, otherwise to a SQLite file (`App_Data/quakestream.db`, used for local runs and tests). The last 30 days are restored on startup, so a recycled app pool opens with a full map. Public pages read from memory and the output cache, so traffic does not turn into database queries.
+- **Moving from SQLite to SQL Server**: on the first start with a connection string, the app copies everything from `App_Data/quakestream.db` into the empty SQL Server tables (ids kept), writes `App_Data/quakestream.db.imported` and leaves the SQLite file as a backup.
 - **Filters and charts**: time range (24 h / 7 d / 30 d), magnitude, depth and province filters, a density heatmap, per-day counts and a magnitude histogram.
 - **Mobile layout**: full-screen map with a bottom sheet for the list and filters.
 - **Shareable event pages**: `/deprem/{provider}/{id}` with Open Graph/Twitter tags, canonical URL, a mini map and share buttons; plus `sitemap.xml` and `robots.txt`.
@@ -109,7 +110,7 @@ dotnet run --project src/QuakeStream.Web --launch-profile http
 
 ### Admin panel (`/cms`)
 
-Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in SQLite). No account exists by default. To create one on the server, put this in `appsettings.Local.json` next to `web.config` (never commit it; if the file already has settings, add `"Admin"` inside the same outer braces, separated by a comma), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
+Sign in at `/cms/giris` to see ingestion status, sources, application logs and error logs (kept 30 days in the database). No account exists by default. To create one on the server, put this in `appsettings.Local.json` next to `web.config` (never commit it; if the file already has settings, add `"Admin"` inside the same outer braces, separated by a comma), start the app once, sign in, then delete the `Password` line and change the password from `/cms/sifre`:
 
 ```json
 { "Admin": { "Username": "<user>", "Password": "<at least 12 characters>" } }

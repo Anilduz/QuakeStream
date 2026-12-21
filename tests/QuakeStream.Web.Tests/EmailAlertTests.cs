@@ -67,7 +67,7 @@ public sealed partial class EmailAlertTests : IClassFixture<EmailAlertTests.Fact
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder
                 .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseSetting("Storage:Path", Path.Combine(_dir, "test.db"))
+                .UseTestDatabase(_dir)
                 .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("EmailAlerts:SubscribeLimit", "1000")
                 .UseSetting("Admin:Username", AdminUser)
@@ -190,12 +190,11 @@ public sealed partial class EmailAlertTests : IClassFixture<EmailAlertTests.Fact
         Assert.Equal(HttpStatusCode.OK, gone.StatusCode);
         Assert.Equal(0, await CountTo(dispatcher, email, Quake("c5", 5.5, "Kale (Malatya)", "Malatya", now, lat: 30.0)));
 
-        await using var c = new SqliteConnection(_factory.Services.GetRequiredService<QuakeDatabase>().ConnectionString);
-        await c.OpenAsync();
+        await using var c = await _factory.Services.GetRequiredService<QuakeDatabase>().OpenAsync();
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM email_alerts WHERE email = $e";
-        cmd.Parameters.AddWithValue("$e", email);
-        Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        cmd.CommandText = "SELECT COUNT(*) FROM email_alerts WHERE email = @e";
+        cmd.Param("e", email);
+        Assert.Equal(0L, Convert.ToInt64(await cmd.ExecuteScalarAsync()));
     }
 
     private async Task<int> CountTo(EmailAlertDispatcher dispatcher, string email, Earthquake q)

@@ -15,7 +15,7 @@ public sealed class StorageTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-").FullName;
     private readonly FakeTimeProvider _time = new(DateTimeOffset.UtcNow);
 
-    private SqliteQuakeRepository NewRepository() => new(Path.Combine(_dir, "App_Data", "test.db"));
+    private SqlQuakeRepository NewRepository() => new(new QuakeDatabase(Path.Combine(_dir, "App_Data", "test.db")));
 
     [Fact]
     public async Task Repository_upserts_finds_and_filters()

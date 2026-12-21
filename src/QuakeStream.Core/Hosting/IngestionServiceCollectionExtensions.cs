@@ -46,17 +46,15 @@ public static class IngestionServiceCollectionExtensions
 
         services.AddSingleton(sp =>
         {
+            // SQL Server when a connection string is set (appsettings.Local.json on the server), else the SQLite file.
+            var sqlServer = sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?.GetConnectionString(QuakeDatabase.ConnectionStringName);
             var path = sp.GetRequiredService<IOptions<StorageOptions>>().Value.Path;
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return new QuakeDatabase(null);
-            }
-
             var root = sp.GetService<IHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory;
-            return new QuakeDatabase(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
+            var file = string.IsNullOrWhiteSpace(path) ? null : Path.IsPathRooted(path) ? path : Path.Combine(root, path);
+            return new QuakeDatabase(file, string.IsNullOrWhiteSpace(sqlServer) ? null : sqlServer);
         });
-        services.AddSingleton<IQuakeRepository>(sp => sp.GetRequiredService<QuakeDatabase>().Path is { } file
-            ? new SqliteQuakeRepository(file)
+        services.AddSingleton<IQuakeRepository>(sp => sp.GetRequiredService<QuakeDatabase>() is { IsEnabled: true } db
+            ? new SqlQuakeRepository(db)
             : new NullQuakeRepository());
 
         services.AddSingleton(TimeProvider.System);
