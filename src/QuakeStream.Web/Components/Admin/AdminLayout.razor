@@ -3,6 +3,7 @@
 @layout QuakeStream.Web.Components.Layout.MainLayout
 @inject NavigationManager Nav
 @inject MaintenanceStore Maintenance
+@inject AdminOrder Order
 
 <HeadContent>
     <meta name="robots" content="noindex, nofollow" />
@@ -22,25 +23,17 @@
         </a>
 
         <nav class="adm-nav">
-            <p class="adm-nav-title">Genel</p>
-            <a href="/cms" aria-current="@Current("/cms", exact: true)"><span class="ico" aria-hidden="true">◧</span>Özet</a>
-            <a href="/cms/kaynaklar" aria-current="@Current("/cms/kaynaklar")"><span class="ico" aria-hidden="true">⇄</span>Veri kaynakları</a>
-            <a href="/cms/bakim" aria-current="@Current("/cms/bakim")"><span class="ico" aria-hidden="true">⛭</span>Bakım modu@(Maintenance.IsActive(DateTimeOffset.UtcNow) ? " ●" : "")</a>
-            <a href="/cms/trafik" aria-current="@Current("/cms/trafik")"><span class="ico" aria-hidden="true">⇡</span>Yoğun trafik</a>
-            <a href="/cms/bildirimler" aria-current="@Current("/cms/bildirimler")"><span class="ico" aria-hidden="true">◉</span>Bildirimler</a>
-            <a href="/cms/paylasim" aria-current="@Current("/cms/paylasim")"><span class="ico" aria-hidden="true">↗</span>Telegram ve X</a>
-            <a href="/cms/e-posta" aria-current="@Current("/cms/e-posta")"><span class="ico" aria-hidden="true">✉</span>E-posta</a>
-            <a href="/cms/hissettim" aria-current="@Current("/cms/hissettim")"><span class="ico" aria-hidden="true">≋</span>Hissettim</a>
-            <a href="/cms/analitik" aria-current="@Current("/cms/analitik")"><span class="ico" aria-hidden="true">◔</span>Analitik ve SEO</a>
-            <a href="/cms/indexnow" aria-current="@Current("/cms/indexnow")"><span class="ico" aria-hidden="true">⚑</span>IndexNow</a>
-            <a href="/cms/alan-adi" aria-current="@Current("/cms/alan-adi")"><span class="ico" aria-hidden="true">◎</span>Alan adı</a>
-            <a href="/cms/guvenlik" aria-current="@Current("/cms/guvenlik")"><span class="ico" aria-hidden="true">⛨</span>Giriş güvenliği</a>
-            <a href="/cms/yeniden-baslat" aria-current="@Current("/cms/yeniden-baslat")"><span class="ico" aria-hidden="true">↻</span>Yeniden başlat</a>
-            <p class="adm-nav-title">Kayıtlar</p>
-            <a href="/cms/loglar" aria-current="@Current("/cms/loglar")"><span class="ico" aria-hidden="true">≡</span>Loglar</a>
-            <a href="/cms/hatalar" aria-current="@Current("/cms/hatalar")"><span class="ico" aria-hidden="true">⚠</span>Hata logları</a>
-            <p class="adm-nav-title">Hesap</p>
-            <a href="/cms/sifre" aria-current="@Current("/cms/sifre")"><span class="ico" aria-hidden="true">🔑</span>Şifre</a>
+            @foreach (var group in Menu)
+            {
+                <p class="adm-nav-title">@group.Title</p>
+                <div class="adm-sortable" data-order="@group.List" data-order-label="@group.Title menüsü">
+                    @for (var i = 0; i < group.Items.Length; i++)
+                    {
+                        var item = group.Items[i];
+                        <a href="@item.Href" data-key="@item.Href" style="@Order.Style(group.List, item.Href, i)" aria-current="@Current(item.Href, exact: item.Href == "/cms")"><span class="ico" aria-hidden="true">@item.Icon</span>@item.Label@(item.Href == "/cms/bakim" && Maintenance.IsActive(DateTimeOffset.UtcNow) ? " ●" : "")</a>
+                    }
+                </div>
+            }
         </nav>
 
         <div class="adm-side-foot">
@@ -54,6 +47,7 @@
         <header class="adm-top">
             <label for="adm-menu" class="adm-burger" title="Menü"><span></span><span></span><span></span><b class="sr-only">Menü</b></label>
             <div class="adm-top-title">@(Section)</div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm adm-reorder" data-reorder-toggle aria-pressed="false" title="Menü ve kartları sürükleyerek sırala">↕ Sırala</button>
             <div class="adm-top-user">
                 <QuakeStream.Web.Components.Shared.ThemeToggle />
                 <span class="adm-avatar" aria-hidden="true">@Initial</span>
@@ -84,6 +78,38 @@
 
 @code {
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private sealed record NavItem(string Href, string Icon, string Label);
+    private sealed record NavGroup(string List, string Title, NavItem[] Items);
+
+    private static readonly NavGroup[] Menu =
+    [
+        new("nav-general", "Genel",
+        [
+            new("/cms", "◧", "Özet"),
+            new("/cms/kaynaklar", "⇄", "Veri kaynakları"),
+            new("/cms/bakim", "⛭", "Bakım modu"),
+            new("/cms/trafik", "⇡", "Yoğun trafik"),
+            new("/cms/bildirimler", "◉", "Bildirimler"),
+            new("/cms/paylasim", "↗", "Telegram ve X"),
+            new("/cms/e-posta", "✉", "E-posta"),
+            new("/cms/hissettim", "≋", "Hissettim"),
+            new("/cms/analitik", "◔", "Analitik ve SEO"),
+            new("/cms/indexnow", "⚑", "IndexNow"),
+            new("/cms/alan-adi", "◎", "Alan adı"),
+            new("/cms/guvenlik", "⛨", "Giriş güvenliği"),
+            new("/cms/yeniden-baslat", "↻", "Yeniden başlat"),
+        ]),
+        new("nav-records", "Kayıtlar",
+        [
+            new("/cms/loglar", "≡", "Loglar"),
+            new("/cms/hatalar", "⚠", "Hata logları"),
+        ]),
+        new("nav-account", "Hesap",
+        [
+            new("/cms/sifre", "🔑", "Şifre"),
+        ]),
+    ];
 
     private static readonly string Version =
         typeof(AdminLayout).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";

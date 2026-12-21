@@ -50,6 +50,10 @@
         <script src="@Assets["js/tileFallback.js"]" defer></script>
     }
     <script src="@Assets["js/theme.js"]" defer></script>
+    @if (HttpContext?.Request.Path.StartsWithSegments("/cms") == true)
+    {
+        <script src="@Assets["js/adminSort.js"]" defer></script>
+    }
     <HeadOutlet />
 </head>
 

@@ -11,6 +11,8 @@
 @inject StorageUsage Usage
 @inject TrafficGuard Traffic
 @inject RuntimeHistory Runtime
+@inject AdminOrder Order
+@inject QuakeDatabase Database
 
 <PageTitle>Özet · Depremler yönetim</PageTitle>
 
@@ -22,17 +24,18 @@
     <span class="adm-pill adm-pill-@(_health.Css)">@_health.Text</span>
 </div>
 
-<section class="adm-stats">
-    <div class="adm-stat"><span>Son 24 saat</span><b>@_last24</b><small>deprem (tüm dünya)</small></div>
-    <div class="adm-stat"><span>Türkiye, 24 saat</span><b>@_last24Tr</b><small>en büyük: @(_strongestTr is null ? "–" : $"M{_strongestTr.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)}")</small></div>
-    <div class="adm-stat"><span>Son başarılı çekim</span><b>@Ago(_status?.LastSuccess)</b><small>@(_status?.LastProvider ?? "henüz yok")</small></div>
-    <div class="adm-stat @(_errors24 > 0 ? "adm-stat-bad" : null)"><span>Hatalar, 24 saat</span><b>@_errors24</b><small><a href="/cms/hatalar">Hata loglarına git →</a></small></div>
-    <div class="adm-stat"><span>Canlı ziyaretçi</span><b>@Traffic.LiveVisitors</b><small><a href="/cms/trafik">@(Traffic.IsLiteNow ? "hafif görünüm açık" : "trafik koruması →")</a></small></div>
-    <div class="adm-stat"><span>Bellekte</span><b>@_inMemory</b><small>son 30 gün</small></div>
-    <div class="adm-stat"><span>Veritabanı</span><b>@StorageUsage.Format(_usage?.DatabaseBytes)</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? "SQLite, log kalıcı" : "yalnızca bellek")</small></div>
+<div class="adm-stack adm-sortable" data-order="dashboard" data-order-label="Özet bölümleri">
+<section data-key="stats" style="@Order.Style("dashboard", "stats", 0)" class="adm-stats adm-sortable" data-order="dashboard-stats" data-order-label="Özet kutuları">
+    <div data-key="last24" style="@Order.Style("dashboard-stats", "last24", 0)" class="adm-stat"><span>Son 24 saat</span><b>@_last24</b><small>deprem (tüm dünya)</small></div>
+    <div data-key="last24tr" style="@Order.Style("dashboard-stats", "last24tr", 1)" class="adm-stat"><span>Türkiye, 24 saat</span><b>@_last24Tr</b><small>en büyük: @(_strongestTr is null ? "–" : $"M{_strongestTr.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)}")</small></div>
+    <div data-key="lastpoll" style="@Order.Style("dashboard-stats", "lastpoll", 2)" class="adm-stat"><span>Son başarılı çekim</span><b>@Ago(_status?.LastSuccess)</b><small>@(_status?.LastProvider ?? "henüz yok")</small></div>
+    <div data-key="errors" style="@Order.Style("dashboard-stats", "errors", 3)" class="adm-stat @(_errors24 > 0 ? "adm-stat-bad" : null)"><span>Hatalar, 24 saat</span><b>@_errors24</b><small><a href="/cms/hatalar">Hata loglarına git →</a></small></div>
+    <div data-key="visitors" style="@Order.Style("dashboard-stats", "visitors", 4)" class="adm-stat"><span>Canlı ziyaretçi</span><b>@Traffic.LiveVisitors</b><small><a href="/cms/trafik">@(Traffic.IsLiteNow ? "hafif görünüm açık" : "trafik koruması →")</a></small></div>
+    <div data-key="memory" style="@Order.Style("dashboard-stats", "memory", 5)" class="adm-stat"><span>Bellekte</span><b>@_inMemory</b><small>son 30 gün</small></div>
+    <div data-key="database" style="@Order.Style("dashboard-stats", "database", 6)" class="adm-stat"><span>Veritabanı</span><b>@StorageUsage.Format(_usage?.DatabaseBytes)</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? (Database.IsSqlServer ? "SQL Server, log kalıcı" : "SQLite, log kalıcı") : "yalnızca bellek")</small></div>
 </section>
 
-<section class="adm-card adm-usage adm-runtime">
+<section data-key="runtime" style="@Order.Style("dashboard", "runtime", 1)" class="adm-card adm-usage adm-runtime">
     <header class="adm-card-head">
         <h2>Yayın ve kesintiler</h2>
         <a href="/cms/yeniden-baslat">Yeniden başlat</a>
@@ -74,7 +77,7 @@
     <p class="adm-muted adm-meter-note">Kapalı kalma, bir önceki çalışmanın son sinyalinden (dakikada bir kaydedilir) bu açılışa kadar geçen süredir. IIS siteyi boşta durdurduysa bu süre de sayılır.</p>
 </section>
 
-<section class="adm-card adm-usage">
+<section data-key="usage" style="@Order.Style("dashboard", "usage", 2)" class="adm-card adm-usage">
     <header class="adm-card-head">
         <h2>Depolama ve kullanım</h2>
         <span class="adm-muted">@(_usage is null ? "" : $"ölçüm: {Local(_usage.At)}")</span>
@@ -84,7 +87,7 @@
             <div><dt>Toplam kullanılan (site klasörü)</dt><dd>@StorageUsage.Format(_usage?.SiteBytes)</dd></div>
             <div><dt>Uygulama dosyaları</dt><dd>@StorageUsage.Format(_usage is { SiteBytes: { } s, AppDataBytes: var d, LogFolderBytes: var l } ? s - (d ?? 0) - (l ?? 0) : null)</dd></div>
             <div><dt>Veri klasörü (App_Data)</dt><dd>@StorageUsage.Format(_usage?.AppDataBytes)</dd></div>
-            <div><dt>Veritabanı dosyası</dt><dd>@StorageUsage.Format(_usage?.DatabaseBytes)</dd></div>
+            <div><dt>Veritabanı</dt><dd>@StorageUsage.Format(_usage?.DatabaseBytes)</dd></div>
             <div><dt>Sunucu logları (logs)</dt><dd>@StorageUsage.Format(_usage?.LogFolderBytes)</dd></div>
         </dl>
         <dl>
@@ -103,8 +106,42 @@
     }
 </section>
 
-<div class="adm-grid">
-    <section class="adm-card">
+<section data-key="tables" style="@Order.Style("dashboard", "tables", 3)" class="adm-card adm-usage">
+    <header class="adm-card-head">
+        <h2>Veritabanı tabloları</h2>
+        <span class="adm-muted">@(Database.IsSqlServer ? "SQL Server" : "SQLite")@(_usage?.DatabaseBytes is { } total ? $" · toplam {StorageUsage.Format(total)}" : "")</span>
+    </header>
+    @if (_usage is not { Tables.Count: > 0 })
+    {
+        <p class="adm-empty">Veritabanı okunamadı ya da henüz tablo yok.</p>
+    }
+    else
+    {
+        var biggest = _usage.Tables.Max(t => t.Bytes ?? 0);
+        <table class="adm-table adm-table-sizes">
+            <thead><tr><th>Tablo</th><th class="num">Satır</th><th class="num">Boyut</th><th>Pay</th></tr></thead>
+            <tbody>
+                @foreach (var t in _usage.Tables)
+                {
+                    <tr>
+                        <td class="adm-cell-wide"><code>@t.Name</code></td>
+                        <td class="num" data-label="Satır" data-sort="@t.Rows">@Count(t.Rows)</td>
+                        <td class="num" data-label="Boyut" data-sort="@(t.Bytes ?? -1)">@StorageUsage.Format(t.Bytes)</td>
+                        <td data-label="Pay" data-sort="@(t.Bytes ?? -1)">
+                            @if (t.Bytes is { } b && biggest > 0)
+                            {
+                                <span class="adm-bar" role="img" aria-label="En büyük tablonun yüzde @((100.0 * b / biggest).ToString("0", CultureInfo.InvariantCulture))'i"><span style="width:@((100.0 * b / biggest).ToString("0.#", CultureInfo.InvariantCulture))%"></span></span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<div data-key="cards" style="@Order.Style("dashboard", "cards", 4)" class="adm-grid adm-sortable" data-order="dashboard-cards" data-order-label="Özet kartları">
+    <section data-key="errors" style="@Order.Style("dashboard-cards", "errors", 0)" class="adm-card">
         <header class="adm-card-head"><h2>Son hatalar</h2><a href="/cms/hatalar">Tümü</a></header>
         @if (_recentErrors.Count == 0)
         {
@@ -125,7 +162,7 @@
         }
     </section>
 
-    <section class="adm-card">
+    <section data-key="quakes" style="@Order.Style("dashboard-cards", "quakes", 1)" class="adm-card">
         <header class="adm-card-head"><h2>Son depremler</h2><a href="/" target="_blank" rel="noopener">Harita ↗</a></header>
         <ul class="adm-list">
             @foreach (var q in _recentQuakes)
@@ -138,6 +175,7 @@
             }
         </ul>
     </section>
+</div>
 </div>
 
 @code {
