@@ -274,6 +274,13 @@ function maybeNotify(q) {
     n.onclick = () => { window.focus(); window.location.href = pathFor(q.id); };
 }
 
+/** Fault lines (js/faults.js, loaded with its data the first time the layer is switched on). */
+export async function setFaults(on) {
+    if (!map) return;
+    const faults = await import('./faults.js');
+    await faults.setFaults(map, on, lang);
+}
+
 /** Remembers the map filters in a first-party preference cookie for a year; an empty value deletes it. */
 export function saveFilters(query) {
   const secure = location.protocol === 'https:' ? '; Secure' : '';

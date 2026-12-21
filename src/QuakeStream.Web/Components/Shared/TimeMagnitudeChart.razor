@@ -1,0 +1,104 @@
+@* Time against magnitude as inline SVG, styled like BarChart: one dot per aftershock coloured by the
+   magnitude ramp, the mainshock on the left edge, a tooltip per dot and a hidden table for screen readers. *@
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Web.Localization
+
+<figure class="chart tm-chart @Class">
+    <figcaption>@Title</figcaption>
+    @if (Events.Count == 0)
+    {
+        <p class="chart-empty">@L10n.T(Lang, "as.none")</p>
+    }
+    else
+    {
+        <svg viewBox="0 0 @F(Width) @F(Height)" role="img" aria-label="@Title">
+            @for (var m = MinMag; m <= MaxMag; m++)
+            {
+                <line x1="@F(Left)" x2="@F(Width)" y1="@F(Y(m))" y2="@F(Y(m))" class="@(m == MinMag ? "chart-axis" : "chart-grid")" />
+            }
+            <line x1="@F(Left)" x2="@F(Left)" y1="@F(Top)" y2="@F(Baseline)" class="chart-axis" />
+            <circle class="chart-dot chart-main sev-@Main.Severity.ToString().ToLowerInvariant()" cx="@F(X(Main.OccurredAt))" cy="@F(Y(Main.Magnitude))" r="@F(Radius(Main.Magnitude) + 1)">
+                <title>@Tip(Main)</title>
+            </circle>
+            @foreach (var q in Plotted)
+            {
+                <circle class="chart-dot sev-@q.Severity.ToString().ToLowerInvariant()" cx="@F(X(q.OccurredAt))" cy="@F(Y(q.Magnitude))" r="@F(Radius(q.Magnitude))">
+                    <title>@Tip(q)</title>
+                </circle>
+            }
+            @Labels()
+        </svg>
+        <table class="sr-only">
+            <caption>@Title</caption>
+            <thead><tr><th>@L10n.T(Lang, "as.col.time")</th><th>@L10n.T(Lang, "as.col.mag")</th></tr></thead>
+            <tbody>
+                @foreach (var q in Events.OrderByDescending(q => q.Magnitude).Take(10))
+                {
+                    <tr><td>@When(q)</td><td>@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public Earthquake Main { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<Earthquake> Events { get; set; } = [];
+
+    /// <summary>Right end of the time axis (end of the window, or now while it is still running).</summary>
+    [Parameter, EditorRequired] public DateTimeOffset End { get; set; }
+    [Parameter] public string Lang { get; set; } = "tr";
+    [Parameter] public double Width { get; set; } = 300;
+    [Parameter] public string? Class { get; set; }
+
+    private const double Height = 130;
+    private const double Top = 8;
+    private const double Baseline = 112;
+    private const double Left = 22;
+    private const int MaxDots = 1500;
+
+    private int MinMag => (int)Math.Floor(Math.Min(Main.Magnitude, Events.Count == 0 ? Main.Magnitude : Events.Min(q => q.Magnitude)));
+    private int MaxMag => Math.Max(MinMag + 1, (int)Math.Ceiling(Main.Magnitude));
+    private double SpanDays => Math.Max(1 / 24.0, (End - Main.OccurredAt).TotalDays);
+
+    // Very long sequences: keep the largest events so the chart stays light.
+    private IEnumerable<Earthquake> Plotted =>
+        (Events.Count > MaxDots ? Events.OrderByDescending(q => q.Magnitude).Take(MaxDots) : Events).OrderBy(q => q.Magnitude);
+
+    private double X(DateTimeOffset t) => Left + 3 + (t - Main.OccurredAt).TotalDays / SpanDays * (Width - Left - 7);
+    private double Y(double m) => Baseline - (m - MinMag) / (MaxMag - MinMag) * (Baseline - Top);
+    private double Radius(double m) => 1.6 + Math.Max(0, m - MinMag) * 0.9;
+
+    private string When(Earthquake q) => L10n.LocalTime(q.OccurredAt, Lang).ToString("d MMM HH:mm", L10n.Culture(Lang));
+    private string Tip(Earthquake q) => $"M{q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)} · {When(q)}";
+
+    private MarkupString Labels()
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var m = MinMag; m <= MaxMag; m++)
+        {
+            sb.Append($"<text x=\"{F(Left - 4)}\" y=\"{F(Y(m) + 3)}\" class=\"chart-label\" text-anchor=\"end\">M{m}</text>");
+        }
+
+        // Day ticks: a handful across the window, counted from the mainshock.
+        var days = (int)Math.Ceiling(SpanDays);
+        var step = days <= 3 ? 1 : days <= 10 ? 2 : days <= 20 ? 5 : 10;
+        for (var d = 0; d <= days; d += step)
+        {
+            if (d > SpanDays + 0.01)
+            {
+                break;
+            }
+
+            var x = X(Main.OccurredAt.AddDays(d));
+            var anchor = d == 0 ? "start" : "middle";
+            sb.Append($"<text x=\"{F(x)}\" y=\"{F(Height - 4)}\" class=\"chart-label\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(d == 0 ? "0" : L10n.T(Lang, "as.tick", d))}</text>");
+        }
+
+        return new MarkupString(sb.ToString());
+    }
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

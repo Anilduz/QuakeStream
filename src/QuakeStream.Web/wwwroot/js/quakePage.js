@@ -14,6 +14,8 @@
         const color = (mag >= 6 ? css.getPropertyValue('--m-major') : mag >= 4.5 ? css.getPropertyValue('--m-strong')
             : mag >= 3 ? css.getPropertyValue('--m-light') : css.getPropertyValue('--m-minor')).trim();
         L.circleMarker([lat, lon], { radius: Math.max(6, Math.pow(1.8, mag)), color, fillColor: color, fillOpacity: 0.5, weight: 2 }).addTo(map);
+        // Optional fault lines; js/faults.js loads their data only when the switch is turned on.
+        import('/js/faults.js').then(f => f.addToggle(map, document.documentElement.lang)).catch(() => { });
     }
 
     const bar = document.querySelector('.share-bar');

@@ -1,0 +1,105 @@
+@* Event page: what followed a M4.5+ earthquake nearby (Services/Aftershocks.cs has the rule), and whether
+   the event itself falls in the window of a larger earlier one. Describes recorded events; no forecasts. *@
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IServiceProvider Services
+
+@if (_parent is not null || _sequence is not null)
+{
+    <section class="aftershocks" aria-labelledby="aftershocks-h">
+        <h2 id="aftershocks-h">@T("as.h2")</h2>
+
+        @if (_parent is { } p)
+        {
+            <p class="as-note">
+                @L10n.T(Lang, "as.parent", P(p.Magnitude), L10n.Place(p, Lang), Span(Quake.OccurredAt - p.OccurredAt), Geo.DistanceKm(p, Quake).ToString("0", CultureInfo.InvariantCulture))
+                <a href="@L10n.QuakePath(p, Lang)">@T("as.parent.link")</a>
+            </p>
+        }
+
+        @if (_sequence is { } s)
+        {
+            <p class="sub">@L10n.T(Lang, "as.rule", s.RadiusKm.ToString("0", CultureInfo.InvariantCulture), (int)Aftershocks.MaxWindow.TotalDays)</p>
+            <dl class="facts">
+                <div><dt>@T("as.count")</dt><dd>@s.Events.Count</dd></div>
+                <div><dt>@T("as.count4")</dt><dd>@s.Events.Count(q => q.Magnitude >= 4)</dd></div>
+                <div>
+                    <dt>@T("as.largest")</dt>
+                    <dd>@if (s.Largest is { } l) { <a href="@L10n.QuakePath(l, Lang)">M@(P(l.Magnitude)), @L10n.LocalTime(l.OccurredAt, Lang).ToString("d MMM HH:mm", Culture)</a> } else { <text>–</text> }</dd>
+                </div>
+                <div><dt>@T("as.window")</dt><dd>@(s.Ongoing ? L10n.T(Lang, "as.window.ongoing", Span(s.WindowEnd - Quake.OccurredAt)) : L10n.T(Lang, "as.window.done", s.Days))</dd></div>
+            </dl>
+
+            @if (s.LargerLater is { } big)
+            {
+                <p class="as-note">@L10n.T(Lang, "as.larger", P(big.Magnitude), Span(big.OccurredAt - Quake.OccurredAt)) <a href="@L10n.QuakePath(big, Lang)">@T("as.parent.link")</a></p>
+            }
+
+            @if (s.Events.Count > 0)
+            {
+                <TimeMagnitudeChart Title="@T("as.chart")" Main="Quake" Events="s.Events" End="s.WindowEnd" Lang="@Lang" Width="620" Class="chart-wide" />
+                <TimeMagnitudeChart Title="@T("as.chart")" Main="Quake" Events="s.Events" End="s.WindowEnd" Lang="@Lang" Class="chart-narrow" />
+                <BarChart Title="@T("as.daily")" Items="_daily" Lang="@Lang" LabelEvery="@(_daily.Count > 10 ? 5 : 1)" Width="620" Class="chart-wide" />
+                <BarChart Title="@T("as.daily")" Items="_daily" Lang="@Lang" LabelEvery="@(_daily.Count > 10 ? 5 : 1)" Class="chart-narrow" />
+            }
+            else
+            {
+                <p class="sub">@T("as.none")</p>
+            }
+        }
+
+        <p class="as-info">@T("as.info")</p>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Earthquake Quake { get; set; } = default!;
+    [Parameter] public string Lang { get; set; } = "tr";
+
+    private Aftershocks.Sequence? _sequence;
+    private Earthquake? _parent;
+    private List<BarChart.Bar> _daily = [];
+
+    private CultureInfo Culture => L10n.Culture(Lang);
+    private string T(string key) => L10n.T(Lang, key);
+    private static string P(double m) => m.ToString("0.0", CultureInfo.InvariantCulture);
+    private string Span(TimeSpan t) =>
+        t.TotalHours < 1 ? L10n.T(Lang, "as.minutes", Math.Max(1, (int)Math.Round(t.TotalMinutes)))
+        : t.TotalDays < 2 ? L10n.T(Lang, "as.hours", (int)Math.Round(t.TotalHours))
+        : L10n.T(Lang, "as.days", (int)Math.Round(t.TotalDays));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var service = Services.GetService<QuakeQueryService>();
+        try
+        {
+            if (Quake.Magnitude >= Aftershocks.MinMainshockMagnitude)
+            {
+                var (from, to) = Aftershocks.Window(Quake, now);
+                var candidates = await Aftershocks.LoadAsync(service, Feed, from, to, 0);
+                _sequence = Aftershocks.Select(Quake, candidates, now);
+            }
+
+            var (pFrom, pTo, pMin) = Aftershocks.ParentSearch(Quake);
+            _parent = Aftershocks.FindParent(Quake, await Aftershocks.LoadAsync(service, Feed, pFrom, pTo, pMin));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Extra information only: the rest of the page must not fail because of it.
+            _sequence = null;
+            _parent = null;
+            return;
+        }
+
+        if (_sequence is { } s)
+        {
+            _daily = s.DailyCounts.Select((count, i) =>
+                new BarChart.Bar(L10n.T(Lang, "as.day", i + 1), count, $"{L10n.T(Lang, "as.day", i + 1)}: {count}")).ToList();
+        }
+    }
+}
