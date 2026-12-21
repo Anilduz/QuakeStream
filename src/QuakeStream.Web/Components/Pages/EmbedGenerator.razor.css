@@ -1,0 +1,30 @@
+.embed-page { max-width: 960px; }
+.embed-builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: start; margin: 12px 0 18px; }
+.embed-form { display: grid; gap: 14px; }
+.embed-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.embed-form legend, .field > span, .embed-label { display: block; width: 100%; font-size: .82rem; color: var(--ink-2); margin-bottom: 4px; }
+.embed-form input[type=radio] { accent-color: var(--ink); margin-right: 6px; }
+.embed-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.field { display: grid; gap: 2px; }
+.embed-row .field { flex: 1 1 110px; }
+.embed-form select, .embed-form input[type=number], .embed-code textarea {
+    font: inherit; padding: 6px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink);
+}
+.embed-form select:disabled { opacity: .5; }
+.embed-preview iframe { display: block; border: 0; width: 100%; max-width: 640px; background: var(--sheet); box-shadow: var(--shadow); border-radius: var(--radius); }
+.embed-code { display: grid; margin-top: 8px; }
+.embed-code textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; resize: vertical; width: 100%; }
+.embed-actions { display: flex; align-items: center; gap: 12px; margin: 10px 0 0; }
+.embed-list { padding-left: 1.2em; }
+.embed-list li { margin: 4px 0; }
+.embed-table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 8px 0; }
+.embed-table th, .embed-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+.embed-table th { font-size: .82rem; color: var(--ink-2); font-weight: 600; }
+.embed-table td:first-child { white-space: nowrap; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86em; }
+.embed-pre { background: var(--sunk); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 12px; overflow: auto; font-size: .84rem; line-height: 1.45; margin: 8px 0; }
+
+@media (max-width: 760px) {
+    .embed-builder { grid-template-columns: 1fr; }
+    .embed-table td:first-child { white-space: normal; }
+}

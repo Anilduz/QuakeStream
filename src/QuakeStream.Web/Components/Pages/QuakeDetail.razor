@@ -35,12 +35,15 @@
         <meta property="og:title" content="@_title" />
         <meta property="og:description" content="@_description" />
         <meta property="og:url" content="@_url" />
-        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:image" content="@_image" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
         <meta property="article:published_time" content="@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="@_title" />
         <meta name="twitter:description" content="@_description" />
+        <meta name="twitter:image" content="@_image" />
         <meta name="geo.position" content="@($"{F(q.Latitude)};{F(q.Longitude)}")" />
         @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
     </HeadContent>
@@ -130,6 +133,7 @@
     private string _description = "";
     private string _baseUrl = "";
     private string _url = "";
+    private string _image = "";
     private List<(Earthquake Quake, double Km)> _nearby = [];
 
     private CultureInfo Culture => L10n.Culture(_lang);
@@ -158,6 +162,8 @@
         _description = L10n.Describe(q, _lang);
         _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
         _url = _baseUrl + L10n.QuakePath(q, _lang);
+        // Per-event share card drawn on the server (Services/Embed/OgImage.cs).
+        _image = _baseUrl + "/og" + QuakeText.PathFor(q)["/deprem".Length..] + ".png" + (_lang == L10n.En ? "?lang=en" : "");
 
         var since = DateTimeOffset.UtcNow.AddDays(-30);
         _nearby = Feed.Snapshot()

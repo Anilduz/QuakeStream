@@ -94,7 +94,8 @@
 
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
-    private bool IsAdmin => HttpContext?.Request.Path.StartsWithSegments("/cms") == true;
+    // Admin pages and embeddable widgets (/embed, normally plain endpoints) get no analytics, consent banner or service worker.
+    private bool IsAdmin => HttpContext?.Request.Path.StartsWithSegments("/cms") == true || HttpContext?.Request.Path.StartsWithSegments("/embed") == true;
 
     private string Lang => QuakeStream.Web.Localization.L10n.FromPath(HttpContext?.Request.Path.Value);
 }

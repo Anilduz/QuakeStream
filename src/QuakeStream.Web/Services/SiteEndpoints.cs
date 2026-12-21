@@ -82,6 +82,7 @@ public static class SiteEndpoints
             }
 
             Pair(L10n.PrivacyPath(L10n.Tr), L10n.PrivacyPath(L10n.En), null, "yearly");
+            Pair("/gomulebilir", "/en/embed", null, "monthly");
             w.WriteEndElement();
             w.WriteEndDocument();
         }

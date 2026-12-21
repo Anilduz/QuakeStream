@@ -28,10 +28,24 @@ public static class QuakeEndpoints
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            // The client address is only used as an in-memory counter key for one minute; it is never stored.
-            o.AddPolicy(PublicPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Tell clients when to come back (seconds until the current window ends).
+            o.OnRejected = (context, _) =>
+            {
+                var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? Math.Max(1, (int)Math.Ceiling(retry.TotalSeconds)) : 60;
+                context.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+                return ValueTask.CompletedTask;
+            };
+            // The client address is only used as an in-memory counter key for one window; it is never stored.
+            // Limits come from PublicApi:PermitLimit (default 120) per PublicApi:WindowSeconds (default 60).
+            o.AddPolicy(PublicPolicy, context =>
+            {
+                var config = context.RequestServices.GetService<IConfiguration>();
+                var permits = Math.Max(1, config?.GetValue("PublicApi:PermitLimit", 120) ?? 120);
+                var window = Math.Clamp(config?.GetValue("PublicApi:WindowSeconds", 60) ?? 60, 1, 3600);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromSeconds(window), QueueLimit = 0 });
+            });
         });
         return services;
     }

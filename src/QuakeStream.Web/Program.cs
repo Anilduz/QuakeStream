@@ -7,6 +7,7 @@ using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
 using QuakeStream.Web.Services.Mail;
 using QuakeStream.Web.Services.Felt;
+using QuakeStream.Web.Services.Embed;
 using QuakeStream.Web.Services.Push;
 using QuakeStream.Web.Services.Social;
 
@@ -81,6 +82,8 @@ builder.Services.AddSingleton<FeltLimiter>();
 builder.Services.AddHostedService<FeltCleanup>();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
+// Embeddable widgets (/embed/...) and per-event share images (/og/...).
+builder.Services.AddEmbeds();
 
 var app = builder.Build();
 
@@ -155,6 +158,7 @@ if (standalone)
 app.MapPushEndpoints();
 app.MapEmailAlertEndpoints();
 app.MapFeltEndpoints();
+app.MapEmbedEndpoints();
 app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 
