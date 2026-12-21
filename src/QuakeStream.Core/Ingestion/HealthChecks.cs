@@ -33,7 +33,7 @@ public sealed class IngestionHealthCheck(IngestionStatus status, IOptions<Ingest
 }
 
 /// <summary>Degraded (not unhealthy) when the database fails: the site keeps working in memory.</summary>
-public sealed class StorageHealthCheck(IQuakeRepository repository) : IHealthCheck
+public sealed class StorageHealthCheck(IQuakeRepository repository, QuakeStream.Core.Storage.QuakeDatabase database) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -45,7 +45,7 @@ public sealed class StorageHealthCheck(IQuakeRepository repository) : IHealthChe
         try
         {
             await repository.PingAsync(cancellationToken);
-            return HealthCheckResult.Healthy("SQLite");
+            return HealthCheckResult.Healthy(database.IsSqlServer ? "SQL Server" : "SQLite");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
