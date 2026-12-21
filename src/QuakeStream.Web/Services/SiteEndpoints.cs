@@ -75,6 +75,7 @@ public static class SiteEndpoints
             // Province pages with events in the window; quiet ones are noindex and stay out of the sitemap.
             var active = quakes.Where(q => q.Country is null or "TR").Select(q => Provinces.Find(QuakeText.ProvinceOf(q))).OfType<Provinces.Province>().ToHashSet();
             Pair(Provinces.IndexPath(L10n.Tr), Provinces.IndexPath(L10n.En), null, "daily");
+            Pair(WeeklyStats.PagePath(L10n.Tr), WeeklyStats.PagePath(L10n.En), null, "daily");
             foreach (var p in Provinces.All.Where(active.Contains))
             {
                 Pair(Provinces.PagePath(p, L10n.Tr), Provinces.PagePath(p, L10n.En), null, "daily");

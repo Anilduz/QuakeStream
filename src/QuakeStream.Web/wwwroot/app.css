@@ -253,3 +253,25 @@ body:has(.page) { height: auto; }
 .push-how { padding-left: 1.1rem; color: var(--ink); }
 .push-how li { margin: 4px 0; }
 .disclaimer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .84rem; color: var(--ink-2); }
+
+/* ---- faults-stats: fault lines, aftershocks, weekly statistics ---- */
+.fault-toggle { display: flex; align-items: center; gap: 6px; padding: 5px 9px; background: var(--sheet); color: var(--ink); font-size: .8rem; cursor: pointer; border-color: var(--rule) !important; }
+.fault-toggle input { margin: 0; accent-color: var(--trace); }
+.fault-pop strong { display: block; font-size: .92rem; }
+.fault-pop small { display: block; margin-top: 4px; color: var(--ink-2); font-size: .74rem; }
+.aftershocks .chart { margin: 8px 0 16px; }
+.as-note { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--sunk); font-size: .92rem; }
+.as-note a { margin-left: 4px; }
+.as-info { font-size: .82rem; color: var(--ink-2); margin: 6px 0 0; }
+.chart-grid { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-dot { fill: var(--m-minor); fill-opacity: .7; stroke: var(--sheet); stroke-width: .5; }
+.chart-dot.sev-light { fill: var(--m-light); }
+.chart-dot.sev-strong { fill: var(--m-strong); }
+.chart-dot.sev-major { fill: var(--m-major); }
+.chart-dot:hover { stroke: var(--ink); stroke-width: 1; fill-opacity: 1; }
+.chart-dot.chart-main { fill-opacity: 1; stroke: var(--ink); stroke-width: 1.2; }
+.stats-scope { margin-top: 12px; }
+.stats-scope h2 { font-family: var(--font-num); font-size: 1.5rem; margin-top: 36px; }
+.stats-scope .chart { margin: 8px 0 16px; }
+.stats-table caption { text-align: left; font-size: .8rem; color: var(--ink-2); margin-bottom: 4px; }
+.facts .delta { font-weight: 400; color: var(--ink-2); font-size: .8rem; margin-left: 4px; }

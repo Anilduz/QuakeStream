@@ -14,4 +14,11 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
   </ItemGroup>
+  <!-- Fault lines (wwwroot/data/faults-tr.geojson): served as GeoJSON and precompressed like other text assets. -->
+  <PropertyGroup>
+    <CompressionIncludePatterns>$(CompressionIncludePatterns);**/*.geojson</CompressionIncludePatterns>
+  </PropertyGroup>
+  <ItemGroup>
+    <StaticWebAssetContentTypeMapping Include="application/geo+json" Cache="no-cache" Pattern="*.geojson" Priority="1" />
+  </ItemGroup>
 </Project>
