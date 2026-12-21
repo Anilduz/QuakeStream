@@ -81,6 +81,12 @@ public static class SiteEndpoints
                 Pair(Provinces.PagePath(p, L10n.Tr), Provinces.PagePath(p, L10n.En), null, "daily");
             }
 
+            // history: evergreen fault and historic-earthquake pages.
+            foreach (var (tr, en) in History.HistoryPages.SitemapPairs())
+            {
+                Pair(tr, en, null, "monthly");
+            }
+
             Pair(L10n.PrivacyPath(L10n.Tr), L10n.PrivacyPath(L10n.En), null, "yearly");
             Pair("/gomulebilir", "/en/embed", null, "monthly");
             w.WriteEndElement();
