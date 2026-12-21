@@ -1,0 +1,44 @@
+@* District links and the "deprem mi oldu?" question for a province page. *@
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Places
+@inject QuakeFeed Feed
+@inject TimeProvider Clock
+
+<section class="province-districts">
+    <p><a href="@QuakeNow.PagePath(Province, Lang)">@QuakeNow.Question(Lang, Province)</a></p>
+    <h2>@L10n.T(Lang, "dist.list", Province.Name)</h2>
+    <p class="sub">@L10n.T(Lang, "dist.listsub", Districts.NearbyKm)</p>
+    <ul class="place-links district-links">
+        @foreach (var (d, count) in _rows)
+        {
+            <li class="@(count == 0 ? "quiet" : null)"><a href="@Districts.PagePath(d, Lang)">@d.Name</a> <span class="count">@count</span></li>
+        }
+    </ul>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Provinces.Province Province { get; set; } = default!;
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+
+    private List<(Districts.District District, int Count)> _rows = [];
+
+    protected override void OnParametersSet()
+    {
+        var since = Clock.GetUtcNow().AddDays(-30);
+        var districts = Districts.InProvince(Province);
+        var counts = districts.ToDictionary(d => d, _ => 0);
+        foreach (var q in Feed.Snapshot().Where(q => q.OccurredAt >= since))
+        {
+            foreach (var d in Districts.CoveredBy(q))
+            {
+                if (counts.TryGetValue(d, out var c))
+                {
+                    counts[d] = c + 1;
+                }
+            }
+        }
+
+        _rows = districts.Select(d => (d, counts[d])).ToList();
+    }
+}

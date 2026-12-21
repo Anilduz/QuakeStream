@@ -9,6 +9,7 @@ using QuakeStream.Web.Services.Mail;
 using QuakeStream.Web.Services.Felt;
 using QuakeStream.Web.Services.Embed;
 using QuakeStream.Web.Services.Push;
+using QuakeStream.Web.Services.Places;
 using QuakeStream.Web.Services.Social;
 using QuakeStream.Web.Services.Archive;
 
@@ -151,6 +152,7 @@ app.MapGet("/cms/bakim/onizleme", async (MaintenanceStore store, string? lang) =
 
 app.MapRazorComponents<App>()
     .CacheOutput(LitePageCachePolicy.Name)
+    .WithPageCacheAttributes()
     .AddInteractiveServerRenderMode();
 
 if (standalone)

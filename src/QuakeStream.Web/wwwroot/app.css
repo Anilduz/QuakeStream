@@ -281,3 +281,14 @@ body:has(.page) { height: auto; }
 .stats-scope .chart { margin: 8px 0 16px; }
 .stats-table caption { text-align: left; font-size: .8rem; color: var(--ink-2); margin-bottom: 4px; }
 .facts .delta { font-weight: 400; color: var(--ink-2); font-size: .8rem; margin-left: 4px; }
+
+/* places: district pages and "deprem mi oldu?" answers */
+.now-answer { font-size: 1.25rem; line-height: 1.4; font-weight: 600; margin: 14px 0 6px; padding: 12px 14px; border-left: 3px solid var(--rule-strong); background: var(--sunk); }
+.now-answer.now-yes { border-left-color: var(--m-strong); }
+.now-answer a { color: inherit; }
+.faq dt { font-weight: 600; margin-top: 12px; }
+.faq dd { margin: 4px 0 0; color: var(--ink-2); }
+.place-links { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.district-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.district-links .count { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.district-links .quiet a { color: var(--ink-2); }

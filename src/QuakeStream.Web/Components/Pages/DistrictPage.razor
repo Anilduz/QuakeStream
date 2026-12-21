@@ -1,0 +1,210 @@
+@page "/il/{Slug}/{DistrictSlug}"
+@page "/en/province/{Slug}/{DistrictSlug}"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Places
+@inject QuakeFeed Feed
+@inject TimeProvider Clock
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* One static page per district ("Yeşilyurt deprem"): events named for the district or near its centre. *@
+
+@if (_district is not null)
+{
+    var d = _district;
+    var p = d.Province;
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        @if (_quakes.Count == 0)
+        {
+            @* Rendered for visitors, kept out of search results until there is something to show. *@
+            <meta name="robots" content="noindex, follow" />
+        }
+        <link rel="canonical" href="@(_baseUrl + Districts.PagePath(d, _lang))" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + Districts.PagePath(d, L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + Districts.PagePath(d, L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Districts.PagePath(d, L10n.Tr))" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@(_baseUrl + Districts.PagePath(d, _lang))" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta name="twitter:card" content="summary_large_image" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+    </HeadContent>
+
+    <main class="page province-page district-page">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span>
+                <a href="@L10n.HomePath(_lang)">@T("back")</a> <span class="crumb-sep">/</span>
+                <a href="@Provinces.IndexPath(_lang)">@T("prov.all")</a> <span class="crumb-sep">/</span>
+                <a href="@Provinces.PagePath(p, _lang)">@p.Name</a>
+            </span>
+            <span class="header-tools">
+                <a class="lang" href="@Districts.PagePath(d, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+
+        <h1>@L10n.T(_lang, "dist.h1", d.Name)</h1>
+        <p class="sub">@L10n.T(_lang, "dist.sub", d.Name, p.Name, Districts.NearbyKm)</p>
+
+        <dl class="facts">
+            <div><dt>@T("dist.count7")</dt><dd>@_quakes.Count(q => q.OccurredAt >= _now.AddDays(-7))</dd></div>
+            <div><dt>@T("dist.count30")</dt><dd>@_quakes.Count</dd></div>
+            <div>
+                <dt>@T("dist.strongest")</dt>
+                <dd>@if (_strongest is { } s) { <a href="@L10n.QuakePath(s, _lang)">M@(s.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)), @L10n.LocalTime(s.OccurredAt, _lang).ToString("d MMM", Culture)</a> } else { <text>–</text> }</dd>
+            </div>
+            <div>
+                <dt>@T("prov.last")</dt>
+                <dd>@if (_quakes.FirstOrDefault() is { } l) { <a href="@L10n.QuakePath(l, _lang)">@L10n.LocalTime(l.OccurredAt, _lang).ToString("d MMM HH:mm", Culture)</a> } else { <text>–</text> }</dd>
+            </div>
+        </dl>
+
+        <BarChart Title="@T("prov.chart")" Items="_daily" Lang="@_lang" LabelEvery="7" Width="620" Class="chart-wide" />
+        <BarChart Title="@T("prov.chart")" Items="_daily" Lang="@_lang" LabelEvery="7" Class="chart-narrow" />
+
+        <p><a class="btn" href="@MapLink(p)">@T("prov.map")</a></p>
+
+        <section>
+            <h2>@T("dist.latest")</h2>
+            @if (_quakes.Count == 0)
+            {
+                <p class="sub">@T("dist.none")</p>
+            }
+            else
+            {
+                <p class="sub">@T("dist.latestsub")</p>
+                <ol class="list">
+                    @foreach (var q in _quakes.Take(ListSize))
+                    {
+                        <li class="sev-@q.Severity.ToString().ToLowerInvariant()">
+                            <a href="@L10n.QuakePath(q, _lang)">
+                                <span class="mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                <span class="where">@L10n.Place(q, _lang)</span>
+                                <span class="when">@L10n.LocalTime(q.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture) · @q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km · @Districts.DistanceKm(d, q).ToString("0", CultureInfo.InvariantCulture) km</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+                @if (_quakes.Count > ListSize)
+                {
+                    <p class="sub">@L10n.T(_lang, "prov.more", _quakes.Count - ListSize)</p>
+                }
+            }
+        </section>
+
+        <section>
+            <h2>@T("dist.neighbours")</h2>
+            <ul class="place-links">
+                @foreach (var n in _neighbours)
+                {
+                    <li><a href="@Districts.PagePath(n, _lang)">@n.Name@(n.Province == p ? "" : $" ({n.Province.Name})")</a></li>
+                }
+            </ul>
+            <ul class="place-links">
+                <li><a href="@Provinces.PagePath(p, _lang)">@L10n.T(_lang, "dist.province", p.Name)</a></li>
+                <li><a href="@QuakeNow.PagePath(p, _lang)">@QuakeNow.Question(_lang, p)</a></li>
+            </ul>
+        </section>
+
+        <p class="disclaimer">
+            @L10n.T(_lang, "dist.centre", d.Latitude.ToString("0.00", CultureInfo.InvariantCulture), d.Longitude.ToString("0.00", CultureInfo.InvariantCulture))
+            @T("detail.disclaimer")
+        </p>
+    </main>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [Parameter] public string DistrictSlug { get; set; } = "";
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private const int ListSize = 50;
+    private string _lang = L10n.Tr;
+    private Districts.District? _district;
+    private List<Earthquake> _quakes = [];
+    private Earthquake? _strongest;
+    private IReadOnlyList<Districts.District> _neighbours = [];
+    private List<BarChart.Bar> _daily = [];
+    private DateTimeOffset _now;
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        var province = Provinces.Find(Slug);
+        _district = province is null ? null : Districts.Find(province, DistrictSlug.Replace('-', ' '));
+        if (_district is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+
+        if (_district.Province.Slug != Slug || _district.Slug != DistrictSlug)
+        {
+            Nav.NavigateTo(Districts.PagePath(_district, _lang), forceLoad: true);
+            return;
+        }
+
+        _now = Clock.GetUtcNow();
+        var since = _now.AddDays(-30);
+        _quakes = Feed.Snapshot()
+            .Where(q => q.OccurredAt >= since && Districts.Covers(_district, q))
+            .OrderByDescending(q => q.OccurredAt)
+            .ToList();
+        _strongest = _quakes.OrderByDescending(q => q.Magnitude).ThenByDescending(q => q.OccurredAt).FirstOrDefault();
+        _neighbours = Districts.Neighbours(_district, 8);
+
+        var today = L10n.LocalTime(_now, _lang).Date;
+        _daily = Enumerable.Range(0, 30).Select(i =>
+        {
+            var day = today.AddDays(i - 29);
+            var count = _quakes.Count(q => L10n.LocalTime(q.OccurredAt, _lang).Date == day);
+            return new BarChart.Bar(day.ToString("d MMM", Culture), count, $"{day.ToString("d MMMM", Culture)}: {count}");
+        }).ToList();
+
+        var d = _district;
+        _title = L10n.T(_lang, "dist.title", d.Name, d.Province.Name);
+        _description = _strongest is { } s
+            ? L10n.T(_lang, "dist.description", d.Name, d.Province.Name, Districts.NearbyKm, _quakes.Count,
+                $"M{s.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)} ({L10n.LocalTime(s.OccurredAt, _lang).ToString("d MMMM yyyy", Culture)})")
+            : L10n.T(_lang, "dist.description.none", d.Name, d.Province.Name, Districts.NearbyKm);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+    }
+
+    private string MapLink(Provinces.Province p) =>
+        $"{(_lang == L10n.En ? "/en" : "/")}?aralik=30d&il={Uri.EscapeDataString(p.Slug)}";
+
+    private string JsonLd()
+    {
+        var d = _district!;
+        return JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "BreadcrumbList",
+            ["itemListElement"] = new object[]
+            {
+                new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
+                new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("prov.all"), ["item"] = _baseUrl + Provinces.IndexPath(_lang) },
+                new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = L10n.T(_lang, "prov.h1", d.Province.Name), ["item"] = _baseUrl + Provinces.PagePath(d.Province, _lang) },
+                new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 4, ["name"] = L10n.T(_lang, "dist.h1", d.Name), ["item"] = _baseUrl + Districts.PagePath(d, _lang) },
+            },
+        }).Replace("</", "<\\/");
+    }
+}
