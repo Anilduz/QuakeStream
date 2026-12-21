@@ -1,0 +1,224 @@
+@page "/gomulebilir"
+@page "/en/embed"
+@using System.Globalization
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Embed
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* Static page. js/embedGen.js builds the iframe code and the preview; without it the default code below still works. *@
+
+<PageTitle>@T("embed.title")</PageTitle>
+<HeadContent>
+    <meta name="description" content="@T("embed.description")" />
+    <link rel="canonical" href="@(_baseUrl + Path(_lang))" />
+    <link rel="alternate" hreflang="tr" href="@(_baseUrl + Path(L10n.Tr))" />
+    <link rel="alternate" hreflang="en" href="@(_baseUrl + Path(L10n.En))" />
+    <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Path(L10n.Tr))" />
+    <meta property="og:title" content="@T("embed.title")" />
+    <meta property="og:description" content="@T("embed.description")" />
+    <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+</HeadContent>
+
+<main class="page embed-page" data-enhance-nav="false">
+    <nav class="crumbs" aria-label="breadcrumb">
+        <a href="@L10n.HomePath(_lang)">@T("back")</a>
+        <span class="header-tools">
+            <a class="lang" href="@Path(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            <ThemeToggle Lang="@_lang" />
+        </span>
+    </nav>
+
+    <h1>@T("embed.h1")</h1>
+    <p class="lead">@T("embed.lead")</p>
+
+    <section aria-labelledby="embed-builder">
+        <h2 id="embed-builder">@T("embed.builder")</h2>
+        <div class="embed-builder">
+            <form id="embed-form" class="embed-form" data-base="@_baseUrl" data-titles="@Titles">
+                <fieldset>
+                    <legend>@T("embed.kind")</legend>
+                    <label><input type="radio" name="kind" value="son-depremler" checked /> @T("embed.list.title")</label>
+                    <label><input type="radio" name="kind" value="harita" /> @T("embed.map.title")</label>
+                </fieldset>
+                <fieldset>
+                    <legend>@T("embed.region")</legend>
+                    <label><input type="radio" name="region" value="tr" checked /> @T("embed.region.tr")</label>
+                    <label><input type="radio" name="region" value="world" /> @T("embed.region.world")</label>
+                </fieldset>
+                <label class="field">
+                    <span>@T("embed.province")</span>
+                    <select name="province">
+                        <option value="">@T("embed.province.all")</option>
+                        @foreach (var p in Provinces.All)
+                        {
+                            <option value="@p.Slug">@p.Name</option>
+                        }
+                    </select>
+                </label>
+                <div class="embed-row">
+                    <label class="field">
+                        <span>@T("embed.min")</span>
+                        <select name="min">
+                            @foreach (var m in new[] { 0.0, 1.0, 2.0, 3.0, 4.0, 5.0 })
+                            {
+                                <option value="@F(m)" selected="@(m == EmbedParams.DefaultMinMagnitude)">M@(F(m))+</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>@T("embed.count")</span>
+                        <input type="number" name="count" min="@EmbedParams.MinCount" max="@EmbedParams.MaxCount" step="1" value="@EmbedParams.DefaultCount" />
+                    </label>
+                </div>
+                <div class="embed-row">
+                    <label class="field">
+                        <span>@T("embed.theme")</span>
+                        <select name="theme">
+                            <option value="auto" selected>@T("embed.theme.auto")</option>
+                            <option value="light">@T("embed.theme.light")</option>
+                            <option value="dark">@T("embed.theme.dark")</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>@T("embed.lang")</span>
+                        <select name="lang">
+                            <option value="tr" selected="@(_lang == L10n.Tr)">Türkçe</option>
+                            <option value="en" selected="@(_lang == L10n.En)">English</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>@T("embed.height")</span>
+                        <input type="number" name="height" min="200" max="1200" step="10" value="420" />
+                    </label>
+                </div>
+            </form>
+
+            <div class="embed-preview">
+                <span class="embed-label">@T("embed.preview")</span>
+                <iframe id="embed-frame" src="@DefaultSrc" title="@T("embed.list.title") · @L10n.AppName(_lang)" width="100%" height="420" loading="lazy"></iframe>
+            </div>
+        </div>
+
+        <label class="field embed-code">
+            <span>@T("embed.code")</span>
+            <textarea id="embed-code" rows="4" readonly spellcheck="false">@DefaultCode</textarea>
+        </label>
+        <p class="embed-actions">
+            <button type="button" class="btn" id="embed-copy" data-copied="@T("embed.copied")">@T("embed.copy")</button>
+            <span class="note" role="status" aria-live="polite" id="embed-status"></span>
+        </p>
+        <p class="note">@T("embed.cache")</p>
+    </section>
+
+    <section aria-labelledby="embed-terms">
+        <h2 id="embed-terms">@T("embed.terms")</h2>
+        <ul class="embed-list">
+            <li>@T("embed.terms.attribution")</li>
+            <li>@T("embed.terms.free")</li>
+            <li>@T("embed.terms.privacy")</li>
+            <li><strong>@T("embed.terms.warning")</strong></li>
+        </ul>
+    </section>
+
+    <section aria-labelledby="embed-api">
+        <h2 id="embed-api">@T("embed.api")</h2>
+        <p>@T("embed.api.lead")</p>
+        <table class="embed-table">
+            <thead><tr><th scope="col">@T("embed.api.endpoint")</th><th scope="col">@T("embed.api.what")</th></tr></thead>
+            <tbody>
+                <tr><td><code>GET /api/quakes</code></td><td>@T("embed.api.quakes")</td></tr>
+                <tr><td><code>GET /api/quakes/{id}</code></td><td>@T("embed.api.one")</td></tr>
+                <tr><td><code>GET /api/quakes/stats</code></td><td>@T("embed.api.stats")</td></tr>
+                <tr><td><code>GET /api/quakes.geojson</code></td><td>@T("embed.api.geojson")</td></tr>
+                <tr><td><code>GET /feed.xml</code></td><td>@T("embed.api.rss")</td></tr>
+                <tr><td><code>GET /openapi/v1.json</code></td><td>@T("embed.api.openapi")</td></tr>
+            </tbody>
+        </table>
+
+        <h3>@T("embed.api.params")</h3>
+        <table class="embed-table">
+            <tbody>
+                <tr><td><code>limit</code></td><td>@T("embed.p.limit")</td></tr>
+                <tr><td><code>minMagnitude</code>, <code>maxMagnitude</code></td><td>@T("embed.p.mag")</td></tr>
+                <tr><td><code>hours</code></td><td>@T("embed.p.hours")</td></tr>
+                <tr><td><code>from</code>, <code>to</code></td><td>@T("embed.p.fromto")</td></tr>
+                <tr><td><code>country</code></td><td>@T("embed.p.country")</td></tr>
+                <tr><td><code>province</code></td><td>@T("embed.p.province")</td></tr>
+                <tr><td><code>minDepth</code>, <code>maxDepth</code></td><td>@T("embed.p.depth")</td></tr>
+            </tbody>
+        </table>
+        <p class="note">@T("embed.p.rss")</p>
+
+        <h3>@T("embed.api.example")</h3>
+        <pre class="embed-pre"><code>curl "@(_baseUrl)/api/quakes?country=TR&amp;minMagnitude=3&amp;hours=24&amp;limit=2"</code></pre>
+        <pre class="embed-pre"><code>@ExampleResponse</code></pre>
+        <p class="note">@T("embed.api.sample")</p>
+
+        <h3>@T("embed.api.limits")</h3>
+        <ul class="embed-list">
+            <li>@L10n.T(_lang, "embed.api.rate", _permits, _window)</li>
+            <li>@T("embed.api.cors")</li>
+            <li>@T("embed.api.cachenote")</li>
+        </ul>
+    </section>
+
+    <p class="disclaimer">@T("embed.disclaimer")</p>
+    <script src="js/embedGen.js" defer></script>
+</main>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private string _baseUrl = "";
+    private int _permits;
+    private int _window;
+
+    private string T(string key) => L10n.T(_lang, key);
+
+    public static string Path(string lang) => lang == L10n.En ? "/en/embed" : "/gomulebilir";
+
+    // Widget titles in both languages: the iframe title follows the widget's language, not this page's.
+    private static string Titles => System.Text.Json.JsonSerializer.Serialize(new[] { L10n.Tr, L10n.En }.ToDictionary(
+        l => l, l => new { list = L10n.T(l, "embed.list.title"), map = L10n.T(l, "embed.map.title"), brand = L10n.AppName(l) }));
+
+    private static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private string DefaultSrc => $"{_baseUrl}/embed/son-depremler?min={F(EmbedParams.DefaultMinMagnitude)}&count={EmbedParams.DefaultCount}{(_lang == L10n.En ? "&lang=en" : "")}";
+
+    private string DefaultCode =>
+        $"<iframe src=\"{DefaultSrc}\" title=\"{T("embed.list.title")} · {L10n.AppName(_lang)}\" width=\"100%\" height=\"420\" style=\"border:0;max-width:480px\" loading=\"lazy\"></iframe>";
+
+    // Illustrative only: the values are made up and marked as an example on the page.
+    private const string ExampleResponse = """
+[
+  {
+    "id": "afad:000001",
+    "provider": "AFAD",
+    "occurredAt": "2026-01-01T10:15:30+00:00",
+    "magnitude": 3.4,
+    "magnitudeType": "ML",
+    "depthKm": 7.1,
+    "latitude": 38.5,
+    "longitude": 27.2,
+    "location": "Örnek (İl)",
+    "province": "İl",
+    "district": "Örnek",
+    "country": "TR",
+    "severity": 1
+  }
+]
+""";
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        _permits = Math.Max(1, Config.GetValue("PublicApi:PermitLimit", 120));
+        _window = Math.Clamp(Config.GetValue("PublicApi:WindowSeconds", 60), 1, 3600);
+    }
+}

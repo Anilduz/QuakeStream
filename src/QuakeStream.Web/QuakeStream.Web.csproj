@@ -13,5 +13,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
+    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="3.1.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Barlow (SIL OFL 1.1, Fonts/OFL.txt) for the server-drawn share images. -->
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="QuakeStream.Web.Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

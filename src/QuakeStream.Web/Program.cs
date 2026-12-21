@@ -5,6 +5,7 @@ using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
+using QuakeStream.Web.Services.Embed;
 using QuakeStream.Web.Services.Push;
 using QuakeStream.Web.Services.Social;
 
@@ -73,6 +74,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<SocialPoster>());
 builder.Services.AddHttpClient(SocialPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
+// Embeddable widgets (/embed/...) and per-event share images (/og/...).
+builder.Services.AddEmbeds();
 
 var app = builder.Build();
 
@@ -144,6 +147,7 @@ if (standalone)
 }
 
 app.MapPushEndpoints();
+app.MapEmbedEndpoints();
 app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 
