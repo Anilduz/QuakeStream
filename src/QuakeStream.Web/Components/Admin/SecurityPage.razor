@@ -4,12 +4,6 @@
 
 <PageTitle>Giriş güvenliği · Depremler yönetim</PageTitle>
 
-<HeadContent>
-    @if (_testSiteKey is not null)
-    {
-        <script src="@Turnstile.ScriptUrl" async defer></script>
-    }
-</HeadContent>
 
 <div class="adm-page-head">
     <div>
@@ -66,6 +60,7 @@
             <form method="post" @formname="turnstile-test" @onsubmit="TestAsync" class="adm-form" data-enhance="false">
                 <AntiforgeryToken />
                 <div class="cf-turnstile" data-sitekey="@_testSiteKey" data-language="tr"></div>
+                <script src="@Turnstile.ScriptUrl" async defer></script>
                 <div class="adm-inline-actions">
                     <button type="submit" class="adm-btn adm-btn-primary">Test et ve aç</button>
                 </div>
