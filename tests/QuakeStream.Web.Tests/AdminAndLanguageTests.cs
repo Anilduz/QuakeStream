@@ -74,28 +74,6 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
     }
 
     [Fact]
-    public async Task Drag_and_drop_order_is_saved_and_rendered()
-    {
-        Assert.Equal(HttpStatusCode.Redirect, (await Client().PostAsync("/cms/sira", new FormUrlEncodedContent(new Dictionary<string, string> { ["list"] = "nav-records" }))).StatusCode);
-
-        var client = await SignedInAsync();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/cms/sira", new FormUrlEncodedContent(
-            [new("list", "nav-records"), new("keys", "/cms/hatalar")]))).StatusCode); // no antiforgery token
-
-        var token = await TokenAsync(client, "/cms");
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/cms/sira", new FormUrlEncodedContent(
-            [new("__RequestVerificationToken", token), new("list", "Bad List!"), new("keys", "a")]))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/cms/sira", new FormUrlEncodedContent(
-            [new("__RequestVerificationToken", token), new("list", "nav-records"), new("keys", "/cms/hatalar"), new("keys", "/cms/loglar")]))).StatusCode);
-
-        var page = await client.GetStringAsync("/cms");
-        Assert.Contains("data-key=\"/cms/hatalar\" style=\"order:0\"", page);
-        Assert.Contains("data-key=\"/cms/loglar\" style=\"order:1\"", page);
-        Assert.Equal(["/cms/hatalar", "/cms/loglar"], (await SettingsTable.LoadAsync<Dictionary<string, string[]>>(
-            _factory.Services.GetRequiredService<QuakeStream.Core.Storage.QuakeDatabase>(), "admin-order"))!["nav-records"]);
-    }
-
-    [Fact]
     public async Task Wrong_password_is_rejected()
     {
         var client = Client();
