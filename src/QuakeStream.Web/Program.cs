@@ -5,6 +5,7 @@ using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
+using QuakeStream.Web.Services.Felt;
 using QuakeStream.Web.Services.Push;
 using QuakeStream.Web.Services.Social;
 
@@ -71,6 +72,10 @@ builder.Services.AddSingleton<SocialPoster>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SocialPoster>());
 // No request logging: Telegram puts the bot token in the address.
 builder.Services.AddHttpClient(SocialPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+// "Hissettim" reports: a 0.1° cell and an intensity per report, only with explicit consent; deleted after 90 days.
+builder.Services.AddSingleton<FeltStore>();
+builder.Services.AddSingleton<FeltLimiter>();
+builder.Services.AddHostedService<FeltCleanup>();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
@@ -144,6 +149,7 @@ if (standalone)
 }
 
 app.MapPushEndpoints();
+app.MapFeltEndpoints();
 app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 

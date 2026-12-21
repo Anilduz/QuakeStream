@@ -73,6 +73,31 @@
         <button type="button" class="qs-consent-link" data-consent="open">Cookie settings</button>; the Analytics cookies are then deleted and the tags are not loaded.
     </p>
 
+    <h3 id="hissettim">e) "I felt it" reports (optional)</h3>
+    <p>
+        If you send the "I felt it" form on an earthquake page, after ticking its separate consent box, we process the
+        intensity you chose (for example "Lightly, I just noticed it") and your approximate location. The location is either
+        the centre of the province you picked from the list or, if you press "Use my location", the position your browser
+        gives; that position is rounded on your device and again on the server to a 0.1 degree square (about 10 km). Only the
+        earthquake's ID, this square, the intensity and the time of the report are written to the database. Your exact
+        position, IP address, browser details or any identifier are not stored.
+    </p>
+    <p>
+        Purpose: building the felt map that shows where and how strongly the earthquake was felt. The map and the
+        <code>/api/quakes/…/felt</code> address only show squares with at least 3 reports, as a count and a median
+        intensity; individual reports are never published. Reports are accepted for earthquakes of the last 7 days only.
+        So that a browser can report an earthquake once, a cookie named <code>qs-hissettim</code> holding the IDs of the
+        earthquakes you reported is kept for 7 days; it contains nothing that identifies you. To prevent abuse, your IP
+        address is used only as an in-memory counter key for one hour and is not stored.
+    </p>
+    <p>
+        Legal basis: your explicit consent (KVKK art. 5/1). Retention: 90 days; older reports are deleted automatically.
+        This data is not transferred to third parties in Türkiye or abroad. Not consenting limits no other feature of the
+        Site. You can withdraw your consent at any time; because a report holds nothing that identifies you, a report
+        already sent cannot later be linked to you, but every report is deleted after 90 days at the latest. You can use the
+        contact channels in the rights section below for any request.
+    </p>
+
     <h2>3. Transfers</h2>
     <p>
         Map tiles are loaded from OpenStreetMap and, if configured, CARTO servers. Your browser connects to these services
