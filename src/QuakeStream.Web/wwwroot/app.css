@@ -109,7 +109,7 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
 .list .share:hover, .list .share:focus-visible { color: var(--trace); background: var(--trace-soft); }
 .list.compact li { padding-left: 0; padding-right: 0; }
 
-.panel footer { padding: 12px 18px; font-size: .76rem; color: var(--ink-2); border-top: 1px solid var(--rule); line-height: 1.6; }
+.panel footer { display: none; padding: 12px 18px; font-size: .76rem; color: var(--ink-2); border-top: 1px solid var(--rule); line-height: 1.6; }
 .panel footer a { color: var(--ink-2); }
 .qs-consent-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 
@@ -318,4 +318,28 @@ body:has(.page) { height: auto; }
     .quake-card header { flex-direction: column; align-items: flex-start; gap: 6px; }
     .mag.big { font-size: 2.6rem; padding: 0; border-right: 0; }
     .page h1 { font-size: 1.5rem; }
+}
+
+/* ---- Footer strip under the map (wider screens): one thin line, opens upward for all links ---- */
+.map-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; height: 100dvh; }
+.map-col .map { flex: 1; min-height: 0; height: auto; }
+.site-foot { flex: none; display: flex; flex-direction: column-reverse; background: var(--sheet); border-top: 1px solid var(--rule); font-size: .76rem; color: var(--ink-2); }
+.site-foot summary { list-style: none; display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; min-height: 34px; padding: 6px 16px; cursor: pointer; }
+.site-foot summary::-webkit-details-marker { display: none; }
+.site-foot a, .site-foot .qs-consent-link { color: var(--ink-2); }
+.site-foot a:hover, .site-foot .qs-consent-link:hover { color: var(--ink); }
+.site-foot .sf-powered { margin-left: auto; }
+.site-foot .sf-more { border: 1px solid var(--rule-strong); border-radius: 999px; padding: 1px 10px; white-space: nowrap; }
+.site-foot .sf-more::after { content: " ▴"; }
+.site-foot[open] .sf-more::after { content: " ▾"; }
+.site-foot .sf-close, .site-foot[open] .sf-open { display: none; }
+.site-foot[open] .sf-close { display: inline; }
+.site-foot summary:focus-visible { outline: 2px solid var(--trace); outline-offset: -2px; }
+.site-foot .sf-body { padding: 8px 16px 4px; border-bottom: 1px solid var(--rule); line-height: 1.7; max-height: 40vh; overflow-y: auto; }
+.site-foot .sf-body p { margin: 0 0 4px; }
+
+@media (max-width: 800px) {
+    .site-foot { display: none; }
+    .map-col { display: contents; }
+    .panel footer.panel-foot { display: block; }
 }
