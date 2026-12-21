@@ -1,0 +1,18 @@
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@* Checkbox list of the 81 provinces (name="provinces", value = slug). Shown by the page's script when the "provinces" region is picked. *@
+
+<fieldset class="province-picker @Class" hidden>
+    <legend>@L10n.T(Lang, "alerts.provinces", AlertFilter.MaxProvinces)</legend>
+    <div class="province-list">
+        @foreach (var p in Provinces.All)
+        {
+            <label><input type="checkbox" name="provinces" value="@p.Slug" /> @p.Name</label>
+        }
+    </div>
+</fieldset>
+
+@code {
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+    [Parameter] public string? Class { get; set; }
+}

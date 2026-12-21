@@ -42,19 +42,11 @@
         <fieldset>
             <legend>@T("push.region")</legend>
             <label><input type="radio" name="region" value="@PushRegion.Turkey" checked /> @T("push.region.tr")</label>
-            <label><input type="radio" name="region" value="@PushRegion.Province" /> @T("push.region.province")</label>
+            <label><input type="radio" name="region" value="@PushRegion.Province" /> @T("alerts.region.provinces")</label>
             <label><input type="radio" name="region" value="@PushRegion.World" /> @T("push.region.world")</label>
         </fieldset>
 
-        <label class="field push-province" hidden>
-            <span>@T("push.province")</span>
-            <select name="province">
-                @foreach (var p in Provinces.All)
-                {
-                    <option value="@p.Slug">@p.Name</option>
-                }
-            </select>
-        </label>
+        <ProvincePicker Lang="@_lang" Class="push-province" />
 
         <label class="field">
             <span>@T("push.min")</span>
@@ -79,6 +71,8 @@
         </div>
         <p class="note push-status" role="status" aria-live="polite"></p>
     </form>
+
+    <EmailAlertForm Lang="@_lang" />
 
     <section>
         <h2>@T("push.how")</h2>
@@ -114,6 +108,6 @@
     }
 
     private string Messages() => JsonSerializer.Serialize(
-        new[] { "unsupported", "denied", "consent", "on", "saved", "off", "test", "wait", "error", "unavailable" }
+        new[] { "unsupported", "denied", "consent", "on", "saved", "off", "test", "wait", "error", "unavailable", "provinces" }
             .ToDictionary(k => k, k => T("push.msg." + k))).Replace("</", "<\\/");
 }

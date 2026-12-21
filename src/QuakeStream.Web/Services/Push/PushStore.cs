@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
+using QuakeStream.Web.Services;
 
 namespace QuakeStream.Web.Services.Push;
 
@@ -24,7 +25,12 @@ public sealed record PushSubscription(
     string Region,
     string? Province,
     string Lang,
-    DateTimeOffset ConsentAt);
+    DateTimeOffset ConsentAt,
+    IReadOnlyList<string>? Provinces = null)
+{
+    /// <summary>Picked provinces; older rows have only the single <see cref="Province"/>.</summary>
+    public IReadOnlyList<string> ProvinceList => Provinces is { Count: > 0 } list ? list : Province is null ? [] : [Province];
+}
 
 public sealed record PushSettings(bool Enabled = true);
 
@@ -41,6 +47,7 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     private long _failed;
     private DateTimeOffset? _lastSentAt;
     private string? _lastError;
+    private volatile bool _migrated;
 
     public bool IsAvailable => database.ConnectionString is not null;
 
@@ -94,10 +101,10 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
 
         await using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO push_subscriptions (endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at, failures)
-            VALUES ($endpoint, $p256dh, $auth, $min, $region, $province, $lang, $consent, 0)
+            INSERT INTO push_subscriptions (endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at, failures, provinces)
+            VALUES ($endpoint, $p256dh, $auth, $min, $region, $province, $lang, $consent, 0, $provinces)
             ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, min_magnitude = excluded.min_magnitude,
-                region = excluded.region, province = excluded.province, lang = excluded.lang, failures = 0
+                region = excluded.region, province = excluded.province, lang = excluded.lang, failures = 0, provinces = excluded.provinces
             """;
         cmd.Parameters.AddWithValue("$endpoint", s.Endpoint);
         cmd.Parameters.AddWithValue("$p256dh", s.P256dh);
@@ -107,6 +114,7 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
         cmd.Parameters.AddWithValue("$province", (object?)s.Province ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$lang", s.Lang);
         cmd.Parameters.AddWithValue("$consent", s.ConsentAt.ToUnixTimeMilliseconds());
+        cmd.Parameters.AddWithValue("$provinces", (object?)AlertFilter.Join(s.Provinces) ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
         return true;
     }
@@ -211,11 +219,12 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
         }
     }
 
-    private const string Select = "SELECT endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at FROM push_subscriptions";
+    private const string Select = "SELECT endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at, provinces FROM push_subscriptions";
 
     private static PushSubscription Read(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), r.GetDouble(3), r.GetString(4),
-        r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(7)));
+        r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(7)),
+        r.IsDBNull(8) ? null : AlertFilter.Split(r.GetString(8)));
 
     private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
@@ -248,6 +257,21 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
             CREATE INDEX IF NOT EXISTS ix_push_min ON push_subscriptions (min_magnitude);
             """;
         await cmd.ExecuteNonQueryAsync(ct);
+        if (!_migrated)
+        {
+            // Several provinces per subscription: tables created before this column get it added in place.
+            await using var columns = c.CreateCommand();
+            columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('push_subscriptions') WHERE name = 'provinces'";
+            if (Convert.ToInt32(await columns.ExecuteScalarAsync(ct)) == 0)
+            {
+                await using var alter = c.CreateCommand();
+                alter.CommandText = "ALTER TABLE push_subscriptions ADD COLUMN provinces TEXT NULL";
+                await alter.ExecuteNonQueryAsync(ct);
+            }
+
+            _migrated = true;
+        }
+
         return c;
     }
 }

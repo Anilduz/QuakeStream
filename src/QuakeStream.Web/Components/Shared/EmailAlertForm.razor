@@ -1,0 +1,63 @@
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Push
+@* E-mail alerts with double opt-in; js/email-alerts.js sends the form. Nothing is stored until the separate consent box is ticked. *@
+
+<section id="eposta" class="email-alerts">
+    <h2>@L10n.T(Lang, "alerts.email.h2")</h2>
+    <p>@L10n.T(Lang, "alerts.email.lead")</p>
+
+    <form id="email-form" class="push-form email-form" method="post" data-lang="@Lang" novalidate>
+        <label class="field email-field">
+            <span>@L10n.T(Lang, "alerts.email.address")</span>
+            <input type="email" name="email" autocomplete="email" maxlength="254" required />
+        </label>
+
+        <fieldset>
+            <legend>@L10n.T(Lang, "push.region")</legend>
+            <label><input type="radio" name="region" value="@AlertFilter.Turkey" checked /> @L10n.T(Lang, "push.region.tr")</label>
+            <label><input type="radio" name="region" value="@AlertFilter.Province" /> @L10n.T(Lang, "alerts.region.provinces")</label>
+            <label><input type="radio" name="region" value="@AlertFilter.World" /> @L10n.T(Lang, "push.region.world")</label>
+        </fieldset>
+
+        <ProvincePicker Lang="@Lang" Class="email-provinces" />
+
+        <label class="field">
+            <span>@L10n.T(Lang, "push.min")</span>
+            <select name="min" data-tr="@Join(PushEndpoints.TurkeyThresholds)" data-world="@Join(PushEndpoints.WorldThresholds)">
+                @foreach (var m in PushEndpoints.TurkeyThresholds)
+                {
+                    <option value="@F(m)" selected="@(m == 4.0)">M@(F(m))+</option>
+                }
+            </select>
+        </label>
+
+        <label class="consent push-consent">
+            <input type="checkbox" name="emailConsent" required />
+            <span>@((MarkupString)L10n.T(Lang, "alerts.email.consent", $"<a href=\"{L10n.PrivacyPath(Lang)}#bildirim\" target=\"_blank\" rel=\"noopener\">{L10n.T(Lang, "push.consent.link")}</a>"))</span>
+        </label>
+
+        <div class="push-actions">
+            <button type="submit" class="btn" disabled>@L10n.T(Lang, "alerts.email.submit")</button>
+        </div>
+        <p class="note push-status" role="status" aria-live="polite"></p>
+        <p class="note">@L10n.T(Lang, "alerts.email.note")</p>
+    </form>
+
+    @((MarkupString)("<script type=\"application/json\" id=\"email-text\">" + Messages() + "</script>"))
+    <script type="module" src="js/email-alerts.js"></script>
+</section>
+
+@code {
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+
+    private static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static string Join(double[] values) => string.Join(",", values.Select(F));
+
+    private string Messages() => JsonSerializer.Serialize(
+        new[] { "sent", "consent", "invalid", "provinces", "many", "wait", "error", "unavailable" }
+            .ToDictionary(k => k, k => L10n.T(Lang, "alerts.email.msg." + k, AlertFilter.MaxProvinces))).Replace("</", "<\\/");
+}

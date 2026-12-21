@@ -1,0 +1,260 @@
+@page "/cms/e-posta"
+@attribute [Authorize]
+@using System.Globalization
+@using QuakeStream.Web.Services.Mail
+@inject MailSettingsStore Store
+@inject EmailAlertStore Alerts
+@inject IMailSender Sender
+@inject TimeProvider Time
+
+<PageTitle>E-posta · Sarsel yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>E-posta (SMTP)</h1>
+        <p class="adm-muted">Deprem e-posta uyarıları, onay e-postaları ve veri kaynağı kesinti uyarıları bu sunucu üzerinden gönderilir.
+            Ziyaretçiler <a href="/bildirimler" target="_blank" rel="noopener">bildirimler sayfasından</a> açık rızayla abone olur ve e-postadaki bağlantıyla onaylar;
+            onaylanmayan kayıtlar 48 saat sonra silinir. Şifre sunucudaki veritabanında durur, depoya girmez ve bu sayfada bir daha gösterilmez.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(Store.Current.Ready ? "ok" : "warn")">@(Store.Current.Ready ? "● Ayarlı" : "● Ayarlanmadı")</span>
+</div>
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Onaylı abone</span><b>@_counts.Confirmed</b><small>e-posta alıyor</small></div>
+    <div class="adm-stat"><span>Onay bekleyen</span><b>@_counts.Unconfirmed</b><small>48 saatte silinir</small></div>
+    <div class="adm-stat"><span>Türkiye</span><b>@_counts.Turkey</b><small>tüm Türkiye</small></div>
+    <div class="adm-stat"><span>Seçili iller</span><b>@_counts.Provinces</b><small>il seçenler</small></div>
+    <div class="adm-stat"><span>Dünya</span><b>@_counts.World</b><small>büyük depremler</small></div>
+    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + Tsi(t) : "uygulama açıldığından beri")</small></div>
+    <div class="adm-stat"><span>Başarısız</span><b>@_stats.Failed</b><small>@(_stats.LastError is { } e ? e + (_stats.LastErrorAt is { } at ? " · " + Tsi(at) : "") : "hata yok")</small></div>
+</section>
+
+<section class="adm-card adm-narrow">
+    <EditForm Model="Input" FormName="mail" OnValidSubmit="SaveAsync" class="adm-form" novalidate>
+        <DataAnnotationsValidator />
+        @if (_message is not null)
+        {
+            <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+        }
+        @if (!Store.IsAvailable)
+        {
+            <p class="adm-alert adm-alert-warn">Veritabanı kullanılamadığı için ayarlar kaydedilemez. App_Data klasörünün yazılabilir olduğunu kontrol edin.</p>
+        }
+
+        <h2 class="adm-h2">SMTP sunucusu</h2>
+        <p class="adm-muted adm-note">Barındırma firmanızın ya da e-posta hizmetinizin SMTP bilgileri. Genellikle 587 + STARTTLS ya da 465 + SSL kullanılır.</p>
+        <div class="adm-grid2">
+            <label class="adm-field">
+                <span>Sunucu</span>
+                <InputText @bind-Value="Input.Host" autocomplete="off" placeholder="mail.ornek.com" />
+            </label>
+            <label class="adm-field">
+                <span>Port</span>
+                <InputNumber @bind-Value="Input.Port" min="1" max="65535" />
+                <ValidationMessage For="() => Input.Port" class="adm-invalid" />
+            </label>
+            <label class="adm-field">
+                <span>Güvenlik</span>
+                <InputSelect @bind-Value="Input.Security">
+                    <option value="@MailSecurity.Auto">Otomatik</option>
+                    <option value="@MailSecurity.StartTls">STARTTLS</option>
+                    <option value="@MailSecurity.Ssl">SSL/TLS (bağlanırken)</option>
+                    <option value="@MailSecurity.None">Yok (önerilmez)</option>
+                </InputSelect>
+            </label>
+        </div>
+        <div class="adm-grid2">
+            <label class="adm-field">
+                <span>Kullanıcı adı</span>
+                <InputText @bind-Value="Input.Username" autocomplete="off" />
+            </label>
+            <label class="adm-field">
+                <span>Şifre <small>@(string.IsNullOrEmpty(Store.Current.Password) ? "· girilmedi" : "· kayıtlı")</small></span>
+                <InputText type="password" @bind-Value="Input.Password" autocomplete="new-password" placeholder="Değiştirmek için yeni değeri girin" />
+            </label>
+        </div>
+
+        <h2 class="adm-h2">Gönderen ve alıcı</h2>
+        <div class="adm-grid2">
+            <label class="adm-field">
+                <span>Gönderen adresi</span>
+                <InputText type="email" @bind-Value="Input.FromAddress" autocomplete="off" placeholder="bildirim@ornek.com" />
+            </label>
+            <label class="adm-field">
+                <span>Gönderen adı</span>
+                <InputText @bind-Value="Input.FromName" autocomplete="off" placeholder="Sarsel" />
+            </label>
+            <label class="adm-field">
+                <span>Yönetici uyarı adresi <small>(kaynak kesintileri)</small></span>
+                <InputText type="email" @bind-Value="Input.AdminAddress" autocomplete="off" />
+            </label>
+        </div>
+
+        <label class="adm-switch">
+            <InputCheckbox @bind-Value="Input.AlertsEnabled" />
+            <span class="adm-switch-track" aria-hidden="true"></span>
+            <span><b>Deprem e-posta uyarıları</b><small>Kapatınca yeni abonelik alınmaz ve uyarı gönderilmez; aboneler silinmez. Kaynak kesinti e-postaları bundan etkilenmez.</small></span>
+        </label>
+        <p class="adm-muted adm-note">Bir adrese saatte en fazla @EmailAlertDispatcher.MaxPerHour uyarı gider (M@(EmailAlertDispatcher.AlwaysSendMagnitude.ToString("0.0", CultureInfo.InvariantCulture)) ve üzeri her zaman gider).
+            Aynı depremi birden çok kurum bildirse de tek e-posta gider; 20 dakikadan eski depremler gönderilmez.
+            Bir veri kaynağı 15 dakikadan uzun süre yanıt vermezse yönetici adresine bir e-posta, düzelince bir e-posta daha gider (kaynak başına saatte en fazla bir kesinti e-postası).</p>
+        <label class="adm-check"><InputCheckbox @bind-Value="Input.ClearPassword" /> Kayıtlı şifreyi sil</label>
+
+        <div class="adm-actionbar">
+            <span class="adm-muted">Boş bıraktığınız şifre alanı değişmez.</span>
+            <a class="adm-btn adm-btn-ghost" href="/cms">Vazgeç</a>
+            <button type="submit" class="adm-btn adm-btn-primary">Kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+<section class="adm-card adm-narrow">
+    <h2 class="adm-h2">Deneme e-postası</h2>
+    <p class="adm-muted">Kaydettikten sonra yönetici uyarı adresine (yoksa gönderen adresine) deneme e-postası gönderin.</p>
+    @if (_testMessage is not null)
+    {
+        <p class="adm-alert @(_testOk ? "adm-alert-ok" : "adm-alert-error")" role="status">@_testMessage</p>
+    }
+    <form method="post" @formname="mail-test" @onsubmit="TestAsync" class="adm-inline-actions">
+        <AntiforgeryToken />
+        <button type="submit" class="adm-btn adm-btn-ghost">Deneme e-postası gönder</button>
+    </form>
+</section>
+
+@code {
+    public sealed class MailInput
+    {
+        public string? Host { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(1, 65535, ErrorMessage = "1 ile 65535 arasında olmalı.")]
+        public int Port { get; set; } = 587;
+
+        public string Security { get; set; } = MailSecurity.Auto;
+        public string? Username { get; set; }
+        public string? Password { get; set; }
+        public string? FromAddress { get; set; }
+        public string? FromName { get; set; }
+        public string? AdminAddress { get; set; }
+        public bool AlertsEnabled { get; set; } = true;
+        public bool ClearPassword { get; set; }
+    }
+
+    [SupplyParameterFromForm(FormName = "mail")] public MailInput? Input { get; set; }
+
+    private EmailAlertCounts _counts = new(0, 0, 0, 0, 0);
+    private (long Sent, long Failed, DateTimeOffset? LastSentAt, string? LastError, DateTimeOffset? LastErrorAt) _stats;
+    private string? _message;
+    private bool _ok;
+    private string? _testMessage;
+    private bool _testOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var s = Store.Current;
+        Input ??= new MailInput
+        {
+            Host = s.Host,
+            Port = s.Port,
+            Security = s.Security,
+            Username = s.Username,
+            FromAddress = s.FromAddress,
+            FromName = s.FromName,
+            AdminAddress = s.AdminAddress,
+            AlertsEnabled = s.AlertsEnabled,
+        };
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _counts = await Alerts.CountsAsync();
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            _counts = new(0, 0, 0, 0, 0);
+        }
+
+        _stats = Store.Stats();
+    }
+
+    private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
+    private async Task SaveAsync()
+    {
+        var problems = new List<string>();
+        if (Clean(Input!.FromAddress) is { } from && !MailAddresses.IsValid(from))
+        {
+            problems.Add("gönderen adresi geçerli değil");
+        }
+
+        if (Clean(Input.AdminAddress) is { } admin && !MailAddresses.IsValid(admin))
+        {
+            problems.Add("yönetici uyarı adresi geçerli değil");
+        }
+
+        if (!MailSecurity.All.Contains(Input.Security))
+        {
+            problems.Add("güvenlik seçeneği geçerli değil");
+        }
+
+        if (problems.Count > 0)
+        {
+            _ok = false;
+            _message = "Kaydedilmedi: " + string.Join(", ", problems) + ".";
+            Input.Password = null;
+            return;
+        }
+
+        var old = Store.Current;
+        var next = new MailSettings
+        {
+            Host = Clean(Input.Host),
+            Port = Input.Port,
+            Security = Input.Security,
+            Username = Clean(Input.Username),
+            // Blank keeps the saved password; it is never sent back to the browser.
+            Password = Input.ClearPassword ? null : string.IsNullOrEmpty(Input.Password) ? old.Password : Input.Password,
+            FromAddress = Clean(Input.FromAddress),
+            FromName = Clean(Input.FromName),
+            AdminAddress = Clean(Input.AdminAddress),
+            AlertsEnabled = Input.AlertsEnabled,
+        };
+        await Store.SaveAsync(next);
+        Input.Password = null;
+        Input.ClearPassword = false;
+        _ok = true;
+        _message = next.Ready ? "Kaydedildi. Deneme e-postasıyla bağlantıyı kontrol edin." : "Kaydedildi, ancak sunucu ve gönderen adresi girilmeden e-posta gönderilmez.";
+        await RefreshAsync();
+    }
+
+    private async Task TestAsync()
+    {
+        var s = Store.Current;
+        var to = MailAddresses.IsValid(s.AdminAddress) ? s.AdminAddress! : s.FromAddress;
+        if (!Sender.IsConfigured || !MailAddresses.IsValid(to))
+        {
+            _testOk = false;
+            _testMessage = "Önce sunucu ve gönderen adresini kaydedin.";
+            return;
+        }
+
+        try
+        {
+            var sent = await Sender.SendAsync([EmailTemplates.Admin(to!, "Sarsel: deneme e-postası",
+                $"Bu, yönetim panelinden gönderilen bir deneme e-postasıdır ({QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(Time.GetUtcNow()).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} TSİ). SMTP ayarları çalışıyor.")]);
+            _testOk = sent == 1;
+            _testMessage = sent == 1 ? $"Deneme e-postası {to} adresine gönderildi." : "Sunucu alıcıyı kabul etmedi: " + (Store.Stats().LastError ?? "bilinmeyen hata");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _testOk = false;
+            _testMessage = "Gönderilemedi: " + SmtpMailSender.Describe(ex);
+        }
+
+        await RefreshAsync();
+    }
+
+    private static string Tsi(DateTimeOffset t) => t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+}

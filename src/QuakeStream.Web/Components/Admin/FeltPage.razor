@@ -1,0 +1,108 @@
+@page "/cms/hissettim"
+@attribute [Authorize]
+@using QuakeStream.Core
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services.Felt
+@inject FeltStore Store
+@inject IServiceProvider Services
+
+<PageTitle>Hissettim bildirimleri · Sarsel yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Hissettim bildirimleri</h1>
+        <p class="adm-muted">Ziyaretçiler deprem sayfalarından açık rızayla "Hissettim" bildirimi gönderir. Her kayıtta yalnızca deprem, 0,1°'lik konum karesi,
+            şiddet ve zaman tutulur; IP, tarayıcı bilgisi ya da tam konum tutulmaz. 90 günden eski kayıtlar kendiliğinden silinir.
+            Haritada en az @FeltRules.MinReportsPerCell bildirim olan kareler gösterilir.</p>
+    </div>
+</div>
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Bildirim</span><b>@_rows.Sum(r => r.Count.Count)</b><small>son 90 gün</small></div>
+    <div class="adm-stat"><span>Deprem</span><b>@_rows.Count</b><small>bildirim alan</small></div>
+</section>
+
+@if (_message is not null)
+{
+    <p class="adm-alert adm-alert-ok" role="status">@_message</p>
+}
+@if (!Store.IsAvailable)
+{
+    <p class="adm-alert adm-alert-warn">Veritabanı kullanılamadığı için bildirimler kaydedilmiyor.</p>
+}
+
+<section class="adm-card">
+    @if (_rows.Count == 0)
+    {
+        <p class="adm-muted">Henüz bildirim yok.</p>
+    }
+    else
+    {
+        <form method="post" @formname="felt-delete" @onsubmit="DeleteAsync">
+            <AntiforgeryToken />
+            <table class="adm-table">
+                <thead><tr><th>Deprem</th><th>Bildirim</th><th>Son bildirim</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var (count, quake) in _rows)
+                    {
+                        <tr>
+                            <td>
+                                @if (quake is not null)
+                                {
+                                    <a href="@L10n.QuakePath(quake, L10n.Tr)#hissettim" target="_blank" rel="noopener">M@(quake.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)) · @quake.Location</a>
+                                    <br /><small class="adm-muted">@count.QuakeId · @L10n.LocalTime(quake.OccurredAt, L10n.Tr).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</small>
+                                }
+                                else
+                                {
+                                    <code>@count.QuakeId</code>
+                                }
+                            </td>
+                            <td>@count.Count</td>
+                            <td>@count.Last.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</td>
+                            <td><button type="submit" name="quake" value="@count.QuakeId" class="adm-btn adm-btn-danger adm-btn-sm"
+                                        onclick="return confirm('Bu depremin tüm hissettim bildirimleri silinsin mi?')">Bildirimleri sil</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromForm(FormName = "felt-delete", Name = "quake")] public string? QuakeId { get; set; }
+
+    private List<(FeltQuakeCount Count, Earthquake? Quake)> _rows = [];
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Store.IsAvailable)
+        {
+            await Store.PurgeAsync();
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rows = [];
+        foreach (var c in await Store.PerQuakeAsync(200))
+        {
+            _rows.Add((c, await FeltEndpoints.FindQuakeAsync(Services, c.QuakeId, default)));
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (string.IsNullOrEmpty(QuakeId) || !Store.IsAvailable)
+        {
+            return;
+        }
+
+        var n = await Store.DeleteQuakeAsync(QuakeId);
+        _message = $"{QuakeId} için {n} bildirim silindi.";
+        await LoadAsync();
+    }
+}

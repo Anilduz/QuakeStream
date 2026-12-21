@@ -49,6 +49,20 @@
         Retention: until you turn alerts off. The record is deleted when you press "Turn off alerts", revoke the browser
         permission, or the push service reports the subscription as expired. Alerts are not commercial messages and carry no advertising.
     </p>
+    <p id="email-alerts">
+        <b>Alerts by e-mail:</b> if you enter your e-mail address on the <a href="/en/notifications#eposta">Alerts</a> page and tick
+        the separate explicit consent box, we store your e-mail address, your chosen settings (region, provinces if any, minimum
+        magnitude, language) and the sign-up and confirmation times in our database, only to send earthquake alerts. A confirmation
+        link is mailed to you first; no alerts are sent until you click it. The link itself is not stored, only a one-way hash used
+        to check it. On the sign-up form your IP address is used only in a short-lived in-memory counter to limit repeated attempts
+        and is not stored.
+    </p>
+    <p>
+        Legal basis: your explicit consent (KVKK art. 5/1). Retention: until you unsubscribe. The "Unsubscribe" link in every
+        e-mail deletes your record. Unconfirmed sign-ups are deleted automatically within 48 hours. Transfer: e-mails are delivered
+        through the site's e-mail delivery (SMTP) provider, which processes your address and the message content to deliver it.
+        E-mail alerts are not commercial electronic messages and carry no advertising.
+    </p>
 
     <h3>c) Technical logs</h3>
     <p>
@@ -73,12 +87,38 @@
         <button type="button" class="qs-consent-link" data-consent="open">Cookie settings</button>; the Analytics cookies are then deleted and the tags are not loaded.
     </p>
 
+    <h3 id="hissettim">e) "I felt it" reports (optional)</h3>
+    <p>
+        If you send the "I felt it" form on an earthquake page, after ticking its separate consent box, we process the
+        intensity you chose (for example "Lightly, I just noticed it") and your approximate location. The location is either
+        the centre of the province you picked from the list or, if you press "Use my location", the position your browser
+        gives; that position is rounded on your device and again on the server to a 0.1 degree square (about 10 km). Only the
+        earthquake's ID, this square, the intensity and the time of the report are written to the database. Your exact
+        position, IP address, browser details or any identifier are not stored.
+    </p>
+    <p>
+        Purpose: building the felt map that shows where and how strongly the earthquake was felt. The map and the
+        <code>/api/quakes/…/felt</code> address only show squares with at least 3 reports, as a count and a median
+        intensity; individual reports are never published. Reports are accepted for earthquakes of the last 7 days only.
+        So that a browser can report an earthquake once, a cookie named <code>qs-hissettim</code> holding the IDs of the
+        earthquakes you reported is kept for 7 days; it contains nothing that identifies you. To prevent abuse, your IP
+        address is used only as an in-memory counter key for one hour and is not stored.
+    </p>
+    <p>
+        Legal basis: your explicit consent (KVKK art. 5/1). Retention: 90 days; older reports are deleted automatically.
+        This data is not transferred to third parties in Türkiye or abroad. Not consenting limits no other feature of the
+        Site. You can withdraw your consent at any time; because a report holds nothing that identifies you, a report
+        already sent cannot later be linked to you, but every report is deleted after 90 days at the latest. You can use the
+        contact channels in the rights section below for any request.
+    </p>
+
     <h2>3. Transfers</h2>
     <p>
         Map tiles are loaded from OpenStreetMap and, if configured, CARTO servers. Your browser connects to these services
         directly, including servers abroad, and they can see your IP address. Your location is not sent to them.
         If you consent, analytics data is transferred to Google (section d above), and if you turned on alerts while the site is closed,
-        alert content is passed to your browser's push service (section b above).
+        alert content is passed to your browser's push service (section b above). If you subscribed to e-mail alerts, your
+        e-mail address and the alert content are passed to the e-mail delivery (SMTP) provider to deliver the mails.
     </p>
 
     <h2>4. Your rights</h2>

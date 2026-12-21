@@ -8,7 +8,8 @@ public static class PushEndpoints
 {
     public sealed record KeysDto(string? P256dh, string? Auth);
 
-    public sealed record SubscribeRequest(string? Endpoint, KeysDto? Keys, double MinMagnitude, string? Region, string? Province, string? Lang, bool Consent);
+    public sealed record SubscribeRequest(string? Endpoint, KeysDto? Keys, double MinMagnitude, string? Region, string? Province, string? Lang, bool Consent,
+        string[]? Provinces = null);
 
     public sealed record EndpointRequest(string? Endpoint);
 
@@ -56,12 +57,13 @@ public static class PushEndpoints
             }
 
             var region = body.Region;
-            var province = region == PushRegion.Province ? Provinces.Find(body.Province) : null;
+            // One or more provinces; older pages send a single "province".
+            var provinces = region == PushRegion.Province ? AlertFilter.ParseProvinces([.. body.Provinces ?? [], body.Province]) : [];
             var thresholds = region == PushRegion.World ? WorldThresholds : TurkeyThresholds;
             if (!IsPushService(body.Endpoint)
                 || !ValidKey(body.Keys?.P256dh, 65) || !ValidKey(body.Keys?.Auth, 16)
                 || region is not (PushRegion.Turkey or PushRegion.World or PushRegion.Province)
-                || (region == PushRegion.Province && province is null)
+                || provinces is null || (region == PushRegion.Province && provinces.Count == 0)
                 || !thresholds.Contains(body.MinMagnitude))
             {
                 return Results.BadRequest(new { error = "invalid" });
@@ -69,7 +71,7 @@ public static class PushEndpoints
 
             var saved = await store.UpsertAsync(new PushSubscription(
                 body.Endpoint!, body.Keys!.P256dh!.TrimEnd('='), body.Keys.Auth!.TrimEnd('='), body.MinMagnitude, region,
-                province?.Name, body.Lang == L10n.En ? L10n.En : L10n.Tr, time.GetUtcNow()), ct);
+                provinces.FirstOrDefault(), body.Lang == L10n.En ? L10n.En : L10n.Tr, time.GetUtcNow(), provinces), ct);
             return saved ? Results.NoContent() : Results.StatusCode(StatusCodes.Status507InsufficientStorage);
         });
 
@@ -86,7 +88,12 @@ public static class PushEndpoints
         // Current settings of this browser's subscription, so the page can show them.
         group.MapPost("/status", async (EndpointRequest body, PushStore store, CancellationToken ct) =>
             body.Endpoint is { Length: > 0 and <= 1024 } endpoint && store.IsAvailable && await store.FindAsync(endpoint, ct) is { } s
-                ? Results.Ok(new { subscribed = true, minMagnitude = s.MinMagnitude, region = s.Region, province = s.Province is null ? null : Provinces.Find(s.Province)?.Slug })
+                ? Results.Ok(new
+                {
+                    subscribed = true, minMagnitude = s.MinMagnitude, region = s.Region,
+                    province = s.Province is null ? null : Provinces.Find(s.Province)?.Slug,
+                    provinces = s.ProvinceList.Select(p => Provinces.Find(p)?.Slug).OfType<string>().ToArray(),
+                })
                 : Results.Ok(new { subscribed = false }));
 
         group.MapPost("/test", async (EndpointRequest body, PushStore store, PushDispatcher dispatcher, CancellationToken ct) =>

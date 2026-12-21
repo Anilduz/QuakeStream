@@ -18,6 +18,7 @@ let registration = null;
 let subscription = null;
 
 function region() { return form.elements.region.value; }
+function picked() { return [...form.querySelectorAll('input[name=provinces]:checked')].map(i => i.value); }
 
 function fillThresholds(keep) {
   const values = (region() === 'world' ? minSelect.dataset.world : minSelect.dataset.tr).split(',');
@@ -52,8 +53,9 @@ function keyBytes(base64) {
 
 async function save(sub) {
   const json = sub.toJSON();
+  const provinces = region() === 'province' ? picked() : [];
   const res = await post('subscribe', {
-    endpoint: json.endpoint, keys: json.keys, region: region(), province: form.elements.province.value,
+    endpoint: json.endpoint, keys: json.keys, region: region(), province: provinces[0] ?? null, provinces,
     minMagnitude: Number(minSelect.value), lang, consent: true,
   });
   if (res.status === 503) throw new Error('unavailable');
@@ -62,6 +64,7 @@ async function save(sub) {
 
 async function turnOn() {
   if (!consent.checked) { say(text.consent, true); return; }
+  if (region() === 'province' && picked().length === 0) { say(text.provinces, true); return; }
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') { say(text.denied, true); return; }
   const keyRes = await fetch('/api/push/key');
@@ -96,7 +99,8 @@ async function init() {
     const s = res.ok ? await res.json() : { subscribed: false };
     if (s.subscribed) {
       form.querySelector(`input[name=region][value="${s.region}"]`).checked = true;
-      if (s.province) form.elements.province.value = s.province;
+      const chosen = s.provinces?.length ? s.provinces : (s.province ? [s.province] : []);
+      form.querySelectorAll('input[name=provinces]').forEach(i => { i.checked = chosen.includes(i.value); });
       provinceField.hidden = s.region !== 'province';
       fillThresholds(Number(s.minMagnitude).toFixed(1));
     } else {
@@ -116,7 +120,10 @@ form.addEventListener('change', e => {
 form.addEventListener('submit', async e => {
   e.preventDefault();
   try {
-    if (subscription) { await save(subscription); say(text.saved); } else { await turnOn(); }
+    if (subscription) {
+      if (region() === 'province' && picked().length === 0) { say(text.provinces, true); return; }
+      await save(subscription); say(text.saved);
+    } else { await turnOn(); }
   } catch (err) {
     say(text[err.message] || text.error, true);
   }

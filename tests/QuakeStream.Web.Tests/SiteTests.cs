@@ -65,7 +65,7 @@ public sealed class SiteTests : IClassFixture<SiteTests.Factory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("<link rel=\"canonical\" href=\"https://deprem.example.org/deprem/afad/777\"", html);
         Assert.Contains("property=\"og:title\" content=\"M4.6 deprem: Sındırgı (Balıkesir)", html);
-        Assert.Contains("property=\"og:image\" content=\"https://deprem.example.org/og-image.png\"", html);
+        Assert.Contains("property=\"og:image\" content=\"https://deprem.example.org/og/afad/777.png\"", html);
         Assert.Contains("Yakın bölgedeki diğer depremler", html);
         Assert.Contains("/deprem/afad/778", html);
     }

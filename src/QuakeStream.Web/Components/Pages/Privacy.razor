@@ -8,7 +8,7 @@
 </HeadContent>
 
 <main class="page prose">
-    <nav class="crumbs"><a href="/">← Canlı harita</a> <span class="header-tools"><a class="lang" href="/en/privacy" hreflang="en" lang="en">English</a> <Sarsel.Web.Components.Shared.ThemeToggle Lang="tr" /></span></nav>
+    <nav class="crumbs"><a href="/">← Canlı harita</a> <span class="header-tools"><a class="lang" href="/en/privacy" hreflang="en" lang="en">English</a> <QuakeStream.Web.Components.Shared.ThemeToggle Lang="tr" /></span></nav>
     <h1>Kişisel Verilerin İşlenmesine İlişkin Aydınlatma Metni</h1>
     <p class="sub">Son güncelleme: 20 Aralık 2026</p>
 
@@ -42,7 +42,7 @@
         <b>Site kapalıyken bildirim (Web Push):</b> <a href="/bildirimler">Bildirimler</a> sayfasında ayrı onay kutusunu
         işaretleyip "Bildirimleri aç" düğmesine basarsanız, tarayıcınızın bildirim hizmeti (tarayıcınıza göre Google,
         Mozilla, Apple veya Microsoft) cihazınız için bir abonelik adresi ve şifreleme anahtarları oluşturur. Bunları ve
-        seçtiğiniz ayarları (bölge, varsa il, en az büyüklük, dil) ve onay zamanını yalnızca deprem bildirimi göndermek
+        seçtiğiniz ayarları (bölge, varsa seçtiğiniz iller, en az büyüklük, dil) ve onay zamanını yalnızca deprem bildirimi göndermek
         amacıyla veritabanımızda saklarız. Adınız, e-postanız, konumunuz veya IP adresiniz bu kayda eklenmez.
         Bildirim içeriği şifrelenerek tarayıcınızın bildirim hizmetine iletilir; bu hizmetlerin sunucuları yurt
         dışında olabilir.
@@ -51,6 +51,21 @@
         Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız; yurt dışına aktarım için KVKK m.9 kapsamında açık rızanız.
         Saklama süresi: bildirimleri kapatana kadar. "Bildirimleri kapat" düğmesine bastığınızda, tarayıcı izni
         geri alındığında veya bildirim hizmeti aboneliği geçersiz saydığında kayıt silinir. Bildirimler ticari ileti
+        değildir; reklam veya tanıtım içermez.
+    </p>
+    <p id="eposta-uyari">
+        <b>E-posta ile uyarı:</b> <a href="/bildirimler#eposta">Bildirimler</a> sayfasında e-posta adresinizi girip ayrı açık rıza
+        kutusunu işaretlerseniz, e-posta adresinizi, seçtiğiniz ayarları (bölge, varsa iller, en az büyüklük, dil), kayıt ve onay
+        zamanlarını yalnızca deprem uyarısı göndermek amacıyla veritabanımızda saklarız. Adresinize önce bir onay bağlantısı
+        gönderilir; bağlantıya tıklamadığınız sürece uyarı gönderilmez. Onay bağlantısının kendisi saklanmaz, yalnızca doğrulama
+        için tek yönlü özeti (hash) tutulur. Kayıt formunda IP adresiniz yalnızca kısa süreli bellek içi sayaçta, aşırı denemeleri
+        sınırlamak için kullanılır ve saklanmaz.
+    </p>
+    <p>
+        Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız. Saklama süresi: abonelikten çıkana kadar. Her e-postadaki
+        "Abonelikten çık" bağlantısıyla kaydınız silinir. Onaylanmayan kayıtlar 48 saat içinde kendiliğinden silinir.
+        Aktarım: e-postalar, sitenin kullandığı e-posta gönderim (SMTP) hizmeti sağlayıcısı aracılığıyla iletilir; bu
+        sağlayıcı iletim için e-posta adresinizi ve e-postanın içeriğini işler. E-posta uyarıları ticari elektronik ileti
         değildir; reklam veya tanıtım içermez.
     </p>
 
@@ -83,13 +98,39 @@
         geri aldığınızda Analytics çerezleri silinir ve etiketler yüklenmez.
     </p>
 
+    <h3 id="hissettim">e) Hissettim bildirimleri (isteğe bağlı)</h3>
+    <p>
+        Bir deprem sayfasında "Hissettim" formunu ayrı onay kutusunu işaretleyerek gönderirseniz şu bilgiler işlenir:
+        seçtiğiniz şiddet (ör. "Hafif hissettim") ve yaklaşık konumunuz. Konum için ya listeden seçtiğiniz ilin merkezi
+        ya da "Konumumu kullan" düğmesine basarsanız tarayıcınızın verdiği konum kullanılır; tarayıcı konumu cihazınızda
+        ve sunucuda 0,1 derecelik (yaklaşık 10 km'lik) bir kareye yuvarlanır. Veritabanına yalnızca depremin kimliği,
+        bu kare, şiddet ve bildirim zamanı yazılır. Tam konumunuz, IP adresiniz, tarayıcı bilginiz veya sizi tanıtan bir
+        kimlik kaydedilmez.
+    </p>
+    <p>
+        Amaç: depremin nerede ve ne şiddette hissedildiğini gösteren hissedilme haritasını oluşturmak. Haritada ve
+        <code>/api/quakes/…/felt</code> adresinde yalnızca en az 3 bildirim bulunan karelerin toplu sayısı ve ortanca
+        şiddeti gösterilir; tek tek bildirimler yayımlanmaz. Bildirim yalnızca son 7 gündeki depremler için alınır.
+        Aynı depremi bir tarayıcıdan bir kez bildirebilmeniz için, bildirdiğiniz depremlerin kimliklerini içeren
+        <code>qs-hissettim</code> adlı bir çerez 7 gün saklanır; bu çerez sizi tanıtan bir bilgi içermez. Kötüye kullanımı
+        önlemek için IP adresiniz yalnızca bir saatlik bellek içi sayaçta kullanılır ve saklanmaz.
+    </p>
+    <p>
+        Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız. Saklama süresi: 90 gün; süresi dolan kayıtlar otomatik olarak
+        silinir. Bu veriler yurt içinde veya yurt dışında üçüncü kişilere aktarılmaz. Rızanızı vermemeniz sitenin diğer
+        özelliklerini kısıtlamaz. Rızanızı dilediğiniz an geri alabilirsiniz; kayıt sizi tanıtan bir bilgi içermediğinden
+        gönderilmiş tek bir bildirim sonradan size bağlanamaz, ancak tüm kayıtlar en geç 90 gün sonra silinir. Talepleriniz
+        için aşağıdaki haklar bölümündeki kanalları kullanabilirsiniz.
+    </p>
+
     <h2>3. Aktarım</h2>
     <p>
         Harita altlıkları OpenStreetMap ve (yapılandırılmışsa) CARTO sunucularından yüklenir. Bu yüklemeler
         sırasında tarayıcınız bu hizmetlere, yurt dışındaki sunucular dahil,
         doğrudan bağlanır ve IP adresiniz bu hizmetlerce görülebilir. Konum bilginiz bu hizmetlere gönderilmez.
         Rıza vermeniz halinde analiz verileri Google'a (yukarıdaki d bendi), site kapalıyken bildirim almayı seçtiyseniz
-        bildirim içeriği tarayıcınızın bildirim hizmetine (yukarıdaki b bendi) aktarılır.
+        bildirim içeriği tarayıcınızın bildirim hizmetine (yukarıdaki b bendi) aktarılır. E-posta uyarısına abone
+        olduysanız e-posta adresiniz ve uyarı içeriği, e-postaları iletmek için e-posta gönderim (SMTP) hizmeti sağlayıcısına aktarılır.
     </p>
 
     <h2>4. Haklarınız</h2>

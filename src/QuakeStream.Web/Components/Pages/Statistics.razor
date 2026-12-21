@@ -1,0 +1,183 @@
+@page "/istatistik"
+@page "/en/statistics"
+@using System.Globalization
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@inject QuakeFeed Feed
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* Weekly summary, server-rendered: the last 7 days against the 7 before them. *@
+
+<PageTitle>@T("wk.title")</PageTitle>
+<HeadContent>
+    <meta name="description" content="@_description" />
+    <link rel="canonical" href="@(_baseUrl + WeeklyStats.PagePath(_lang))" />
+    <link rel="alternate" hreflang="tr" href="@(_baseUrl + WeeklyStats.PagePath(L10n.Tr))" />
+    <link rel="alternate" hreflang="en" href="@(_baseUrl + WeeklyStats.PagePath(L10n.En))" />
+    <link rel="alternate" hreflang="x-default" href="@(_baseUrl + WeeklyStats.PagePath(L10n.Tr))" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+    <meta property="og:title" content="@T("wk.title")" />
+    <meta property="og:description" content="@_description" />
+    <meta property="og:url" content="@(_baseUrl + WeeklyStats.PagePath(_lang))" />
+    <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+    <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+    <meta name="twitter:card" content="summary_large_image" />
+</HeadContent>
+
+<main class="page stats-page">
+    <nav class="crumbs" aria-label="breadcrumb">
+        <a href="@L10n.HomePath(_lang)">@T("back")</a>
+        <span class="header-tools">
+            <a class="lang" href="@WeeklyStats.PagePath(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+            <ThemeToggle Lang="@_lang" />
+        </span>
+    </nav>
+    <h1>@T("wk.h1")</h1>
+    <p class="sub">@L10n.T(_lang, "wk.sub", Day(_report.Now - WeeklyStats.Week), Day(_report.Now), L10n.TimeZoneLabel(_lang))</p>
+
+    @foreach (var (key, scope) in new[] { ("tr", _report.Turkiye), ("world", _report.World) })
+    {
+        var current = scope.BandCounts(true);
+        var previous = scope.BandCounts(false);
+        var daily = scope.Daily(14, _report.Now, t => L10n.LocalTime(t, _lang))
+            .Select(d => new BarChart.Bar(d.Day.ToString("d MMM", Culture), d.Count, $"{d.Day.ToString("d MMMM, ddd", Culture)}: {d.Count}"))
+            .ToList();
+        <section class="stats-scope" aria-labelledby="wk-@key">
+            <h2 id="wk-@key">@T("wk.scope." + key)</h2>
+            <p class="sub">@T("wk.scopesub." + key)</p>
+
+            <dl class="facts">
+                <div><dt>@T("wk.total")</dt><dd>@scope.Current.Count <small class="delta">@Delta(scope.Current.Count, scope.Previous.Count)</small></dd></div>
+                <div><dt>@T("wk.m4")</dt><dd>@scope.Notable.Count <small class="delta">@Delta(scope.Notable.Count, scope.Previous.Count(q => q.Magnitude >= 4))</small></dd></div>
+                <div>
+                    <dt>@T("wk.strongest")</dt>
+                    <dd>@if (scope.Largest(1).FirstOrDefault() is { } s) { <a href="@L10n.QuakePath(s, _lang)">M@(M(s)), @L10n.Place(s, _lang)</a> } else { <text>–</text> }</dd>
+                </div>
+            </dl>
+
+            <BarChart Title="@T("wk.daily")" Items="daily" Lang="@_lang" LabelEvery="2" Width="620" Class="chart-wide" />
+            <BarChart Title="@T("wk.daily")" Items="daily" Lang="@_lang" LabelEvery="3" Class="chart-narrow" />
+
+            <table class="province-table stats-table">
+                <caption>@T("wk.bands")</caption>
+                <thead>
+                    <tr><th scope="col">@T("wk.band")</th><th scope="col" class="num">@T("wk.thisweek")</th><th scope="col" class="num">@T("wk.lastweek")</th><th scope="col" class="num">@T("wk.change")</th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < WeeklyStats.Bands.Count; i++)
+                    {
+                        <tr class="@(current[i] == 0 && previous[i] == 0 ? "quiet" : null)">
+                            <th scope="row">M @WeeklyStats.Bands[i].Label</th>
+                            <td class="num">@current[i]</td>
+                            <td class="num">@previous[i]</td>
+                            <td class="num">@Delta(current[i], previous[i])</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <h3>@T("wk.largest")</h3>
+            @QuakeList(scope.Largest(5))
+
+            @if (key == "tr")
+            {
+                var provinces = scope.ActiveProvinces(10);
+                <h3>@T("wk.provinces")</h3>
+                @if (provinces.Count == 0)
+                {
+                    <p class="sub">@T("wk.none")</p>
+                }
+                else
+                {
+                    <table class="province-table">
+                        <thead>
+                            <tr><th scope="col">@T("provs.name")</th><th scope="col" class="num">@T("wk.thisweek")</th><th scope="col" class="num">@T("wk.lastweek")</th><th scope="col" class="num">@T("provs.max")</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in provinces)
+                            {
+                                <tr>
+                                    <th scope="row"><a href="@Provinces.PagePath(row.Province, _lang)">@row.Province.Name</a></th>
+                                    <td class="num">@row.Current</td>
+                                    <td class="num">@row.Previous</td>
+                                    <td class="num">@row.Max.ToString("0.0", CultureInfo.InvariantCulture)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+
+            <h3>@T("wk.notable")</h3>
+            @QuakeList(scope.Notable.Take(ListSize).ToList())
+            @if (scope.Notable.Count > ListSize)
+            {
+                <p class="sub">@L10n.T(_lang, "prov.more", scope.Notable.Count - ListSize)</p>
+            }
+        </section>
+    }
+
+    <p><a class="btn" href="@(_lang == L10n.En ? "/en?aralik=7d" : "/?aralik=7d")">@T("prov.map")</a> <a class="btn ghost" href="@Provinces.IndexPath(_lang)">@T("provs.link")</a></p>
+    <p class="disclaimer">@T("footer.data") @T("detail.disclaimer")</p>
+</main>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private const int ListSize = 50;
+    private string _lang = L10n.Tr;
+    private string _baseUrl = "";
+    private string _description = "";
+    private WeeklyStats.Report _report = WeeklyStats.Build([], DateTimeOffset.UtcNow);
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+    private static string M(Earthquake q) => q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture);
+    private string Day(DateTimeOffset t) => L10n.LocalTime(t, _lang).ToString("d MMMM HH:mm", Culture);
+
+    private static string Delta(int now, int before)
+    {
+        var d = now - before;
+        var sign = d > 0 ? "+" : d < 0 ? "−" : "±";
+        var pct = before > 0 ? $" ({sign}{Math.Abs(Math.Round(100.0 * d / before)).ToString("0", CultureInfo.InvariantCulture)}%)" : "";
+        return $"{sign}{Math.Abs(d)}{pct}";
+    }
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        _report = WeeklyStats.Build(Feed.Snapshot(), DateTimeOffset.UtcNow);
+        var tr = _report.Turkiye;
+        _description = tr.Largest(1).FirstOrDefault() is { } s
+            ? L10n.T(_lang, "wk.description", tr.Current.Count, tr.Notable.Count, $"M{M(s)} {s.Location}")
+            : L10n.T(_lang, "wk.description.none");
+    }
+
+    private RenderFragment QuakeList(IReadOnlyList<Earthquake> quakes) => __builder =>
+    {
+        if (quakes.Count == 0)
+        {
+            <p class="sub">@T("wk.none")</p>
+            return;
+        }
+
+        <ol class="list">
+            @foreach (var q in quakes)
+            {
+                <li class="sev-@q.Severity.ToString().ToLowerInvariant()">
+                    <a href="@L10n.QuakePath(q, _lang)">
+                        <span class="mag">@M(q)</span>
+                        <span class="where">@L10n.Place(q, _lang)</span>
+                        <span class="when">@L10n.LocalTime(q.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture) · @q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</span>
+                    </a>
+                </li>
+            }
+        </ol>
+    };
+}

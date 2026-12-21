@@ -11,7 +11,22 @@
     <ProjectReference Include="..\QuakeStream.Core\QuakeStream.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- SkiaSharp (MIT): share images. Windows native assets ship in the main package; Linux ones for CI and dev. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Barlow (SIL OFL 1.1, Fonts/OFL.txt) for the server-drawn share images. -->
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="QuakeStream.Web.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Fault lines (wwwroot/data/faults-tr.geojson): served as GeoJSON and precompressed like other text assets. -->
+  <PropertyGroup>
+    <CompressionIncludePatterns>$(CompressionIncludePatterns);**/*.geojson</CompressionIncludePatterns>
+  </PropertyGroup>
+  <ItemGroup>
+    <StaticWebAssetContentTypeMapping Include="application/geo+json" Cache="no-cache" Pattern="*.geojson" Priority="1" />
   </ItemGroup>
 </Project>
