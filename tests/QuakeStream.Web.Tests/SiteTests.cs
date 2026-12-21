@@ -93,7 +93,7 @@ public sealed class SiteTests : IClassFixture<SiteTests.Factory>
         var client = _factory.CreateClient();
 
         Assert.Contains("Sitemap: https://deprem.example.org/sitemap.xml", await client.GetStringAsync("/robots.txt"));
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("<loc>https://deprem.example.org/deprem/afad/900</loc>", sitemap);
     }
 
@@ -146,7 +146,7 @@ public sealed class SiteTests : IClassFixture<SiteTests.Factory>
         Assert.Equal(81, System.Text.RegularExpressions.Regex.Matches(index, "href=\"/il/").Count);
         Assert.Contains("href=\"/il/sanliurfa\"", index);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("https://deprem.example.org/il/balikesir", sitemap);
         Assert.Contains("https://deprem.example.org/iller", sitemap);
         Assert.DoesNotContain("/il/kilis", sitemap);

@@ -1,0 +1,266 @@
+@page "/deprem/{Slug}"
+@page "/en/earthquake/{Slug}"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Archive
+@using QuakeStream.Web.Services.Felt
+@inject QuakeArchive Archive
+@inject QuakeFeed Feed
+@inject IServiceProvider Services
+@inject IConfiguration Config
+@inject NavigationManager Nav
+@inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
+
+@* Permanent page of a significant earthquake (Services/Archive). Former slugs and the agency addresses
+   (/deprem/afad/123) are 301-redirected here by ArchiveEndpoints.UseQuakeArchiveRedirects. *@
+
+@if (_entry is not null)
+{
+    var q = _entry.Quake;
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        <link rel="canonical" href="@_url" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + _entry.Path(L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + _entry.Path(L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + _entry.Path(L10n.Tr))" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@_url" />
+        <meta property="og:image" content="@_image" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta property="article:published_time" content="@Iso(_entry.CreatedAt)" />
+        <meta property="article:modified_time" content="@Iso(_entry.UpdatedAt)" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="@_title" />
+        <meta name="twitter:description" content="@_description" />
+        <meta name="twitter:image" content="@_image" />
+        <meta name="geo.position" content="@($"{F(q.Latitude)};{F(q.Longitude)}")" />
+        <link rel="stylesheet" href="css/archive.css" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+    </HeadContent>
+
+    <main class="page" data-enhance-nav="false">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span>
+                <a href="@L10n.HomePath(_lang)">@T("back")</a> <span class="crumb-sep">/</span>
+                <a href="@ArchiveSlug.IndexPath(_lang)">@T("arc.h1")</a> <span class="crumb-sep">/</span>
+                <a href="@ArchiveSlug.MonthPath(_entry.Year, _entry.Month, _lang)">@MonthName(_entry.Year, _entry.Month)</a>
+            </span>
+            <span class="header-tools">
+                <a class="lang" href="@_entry.Path(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <QuakeStream.Web.Components.Shared.ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+        <article class="quake-card sev-@q.Severity.ToString().ToLowerInvariant()">
+            <header>
+                <span class="mag big">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                <div>
+                    <h1>@_headline</h1>
+                    <p class="sub"><time datetime="@Iso(q.OccurredAt)">@L10n.LocalTime(q.OccurredAt, _lang).ToString("d MMMM yyyy, HH:mm:ss", Culture) (@L10n.TimeZoneLabel(_lang))</time> · @L10n.Place(q, _lang)</p>
+                </div>
+            </header>
+
+            <p class="lead">@_description</p>
+
+            <dl class="facts">
+                <div><dt>@T("detail.magnitude")</dt><dd>@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture) (@q.MagnitudeType)</dd></div>
+                <div><dt>@T("detail.depth")</dt><dd>@q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</dd></div>
+                <div><dt>@T("detail.coords")</dt><dd>@F(q.Latitude), @F(q.Longitude)</dd></div>
+                @if (_province is { } province)
+                {
+                    <div><dt>@T("detail.province")</dt><dd>@if (Provinces.Find(province) is { } pp) { <a href="@Provinces.PagePath(pp, _lang)">@pp.Name</a> } else { @province }</dd></div>
+                }
+                @if (_district is { } district)
+                {
+                    <div><dt>@T("arc.district")</dt><dd>@district</dd></div>
+                }
+                <div><dt>@T("detail.country")</dt><dd>@(q.Country is null ? "–" : Countries.Name(q.Country, _lang))</dd></div>
+                <div><dt>@T("detail.source")</dt><dd>@q.Provider</dd></div>
+                <div><dt>@T("detail.utc")</dt><dd>@q.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</dd></div>
+            </dl>
+
+            <div id="quake-map" class="mini-map" data-lat="@F(q.Latitude)" data-lon="@F(q.Longitude)" data-mag="@F(q.Magnitude)"
+                 data-tiles-light="@MapSettings.Value.TileUrlLight" data-tiles-dark="@MapSettings.Value.TileUrlDark" data-attribution="@MapSettings.Value.Attribution"
+                 data-osm="@(MapSettings.Value.UsesOsm ? "true" : "false")" role="img" aria-label="@T("detail.mapalt")"></div>
+
+            <div class="share-bar" data-url="@_url" data-title="@_title" data-copied="@T("share.copied")">
+                <button type="button" class="btn" data-share="native" hidden>@T("share")</button>
+                <button type="button" class="btn ghost" data-share="copy">@T("share.copy")</button>
+                <a class="btn ghost" href="@($"https://wa.me/?text={Uri.EscapeDataString(_title + " " + _url)}")" target="_blank" rel="noopener">WhatsApp</a>
+                <a class="btn ghost" href="@($"https://x.com/intent/post?text={Uri.EscapeDataString(_title)}&url={Uri.EscapeDataString(_url)}")" target="_blank" rel="noopener">X</a>
+                <a class="btn ghost" href="@($"https://t.me/share/url?url={Uri.EscapeDataString(_url)}&text={Uri.EscapeDataString(_title)}")" target="_blank" rel="noopener">Telegram</a>
+                <span class="copied" role="status" aria-live="polite"></span>
+            </div>
+        </article>
+
+        <QuakeStream.Web.Components.Shared.FeltSection Quake="q" Lang="@_lang" />
+        <QuakeStream.Web.Components.Shared.AftershockPanel Quake="q" Lang="@_lang" />
+
+        @if (_nearby.Count > 0)
+        {
+            <section>
+                <h2>@T("arc.nearby")</h2>
+                <p class="sub">@T("arc.nearby.sub")</p>
+                <ol class="list">
+                    @foreach (var (n, km) in _nearby)
+                    {
+                        <li class="sev-@n.Quake.Severity.ToString().ToLowerInvariant()">
+                            <a href="@n.Path(_lang)">
+                                <span class="mag">@n.Quake.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                <span class="where">@L10n.Place(n.Quake, _lang)</span>
+                                <span class="when">@L10n.LocalTime(n.Quake.OccurredAt, _lang).ToString("d MMMM yyyy", Culture) · @km.ToString("0", CultureInfo.InvariantCulture) km</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+
+        <p class="sub arc-note">@T("arc.permanent") <a href="@ArchiveSlug.IndexPath(_lang)">@T("arc.h1") →</a></p>
+        <p class="disclaimer">@T("detail.disclaimer")</p>
+    </main>
+    <script src="js/quakePage.js" defer></script>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private ArchivedQuake? _entry;
+    private string? _province;
+    private string? _district;
+    private string _headline = "";
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+    private string _url = "";
+    private string _image = "";
+    private IReadOnlyList<(ArchivedQuake Entry, double Km)> _nearby = [];
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+    private static string F(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+    private static string Iso(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+    private string MonthName(int year, int month) => new DateTime(year, month, 1).ToString("MMMM yyyy", Culture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _entry = await Archive.FindBySlugAsync(Slug);
+        if (_entry is null || _entry.Slug != Slug)
+        {
+            // Former slugs are redirected before routing; anything else is unknown.
+            _entry = null;
+            Nav.NotFound();
+            return;
+        }
+
+        var q = _entry.Quake;
+        _province = ArchiveSlug.ProvinceName(q);
+        _district = _province is null ? null : ArchiveSlug.DistrictName(q);
+        var mag = q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture);
+        var where = _province
+            ?? (q.Country is { } cc && cc != "TR" && Countries.IsKnown(cc) ? Countries.Name(cc, _lang) : L10n.Place(q, _lang));
+        var local = L10n.LocalTime(q.OccurredAt, _lang);
+        _headline = L10n.T(_lang, "arc.title", local.ToString("d MMMM yyyy", Culture), where, mag, _district is null ? "" : ", " + _district);
+        _title = _headline + " · " + L10n.AppName(_lang);
+
+        var description = L10n.T(_lang, "arc.desc", local.ToString("d MMMM yyyy HH:mm", Culture), _district is null ? L10n.Place(q, _lang) : $"{_province} {_district}",
+            mag, q.MagnitudeType, q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture), q.Provider);
+        if (await AftershockCountAsync(q) is > 0 and var aftershocks)
+        {
+            description += L10n.T(_lang, "arc.desc.aftershocks", aftershocks);
+        }
+
+        if (Services.GetService<FeltStore>() is { IsAvailable: true } felt && (await felt.SummaryAsync(q)).Total is > 0 and var reports)
+        {
+            description += L10n.T(_lang, "arc.desc.felt", reports);
+        }
+
+        _description = description;
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        _url = _baseUrl + _entry.Path(_lang);
+        _image = _baseUrl + "/og" + QuakeText.PathFor(q)["/deprem".Length..] + ".png" + (_lang == L10n.En ? "?lang=en" : "");
+        _nearby = await Archive.NearbyAsync(q, 100, 10);
+    }
+
+    private async Task<int> AftershockCountAsync(Earthquake q)
+    {
+        if (q.Magnitude < Aftershocks.MinMainshockMagnitude)
+        {
+            return 0;
+        }
+
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var (from, to) = Aftershocks.Window(q, now);
+            var candidates = await Aftershocks.LoadAsync(Services.GetService<QuakeQueryService>(), Feed, from, to, 0);
+            return Aftershocks.Select(q, candidates, now)?.Events.Count ?? 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return 0;
+        }
+    }
+
+    private string JsonLd()
+    {
+        var q = _entry!.Quake;
+        var address = new Dictionary<string, object> { ["@type"] = "PostalAddress" };
+        if (_province is not null) { address["addressRegion"] = _province; }
+        if (_district is not null) { address["addressLocality"] = _district; }
+        if (q.Country is { } cc) { address["addressCountry"] = cc; }
+
+        var place = new Dictionary<string, object>
+        {
+            ["@type"] = "Place",
+            ["name"] = L10n.Place(q, _lang),
+            ["geo"] = new Dictionary<string, object> { ["@type"] = "GeoCoordinates", ["latitude"] = Math.Round(q.Latitude, 4), ["longitude"] = Math.Round(q.Longitude, 4) },
+        };
+        if (address.Count > 1) { place["address"] = address; }
+
+        return JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["@context"] = "https://schema.org",
+            ["@graph"] = new object[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["@type"] = "Event",
+                    ["@id"] = _url + "#event",
+                    ["name"] = _headline,
+                    ["description"] = _description,
+                    ["startDate"] = Iso(q.OccurredAt),
+                    ["endDate"] = Iso(q.OccurredAt),
+                    ["location"] = place,
+                    ["image"] = _image,
+                    ["url"] = _url,
+                    ["inLanguage"] = _lang,
+                },
+                new Dictionary<string, object>
+                {
+                    ["@type"] = "BreadcrumbList",
+                    ["itemListElement"] = new object[]
+                    {
+                        new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
+                        new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("arc.h1"), ["item"] = _baseUrl + ArchiveSlug.IndexPath(_lang) },
+                        new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = MonthName(_entry.Year, _entry.Month), ["item"] = _baseUrl + ArchiveSlug.MonthPath(_entry.Year, _entry.Month, _lang) },
+                        new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 4, ["name"] = _headline, ["item"] = _url },
+                    },
+                },
+            },
+        }).Replace("</", "<\\/");
+    }
+}

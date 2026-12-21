@@ -1,0 +1,111 @@
+@page "/cms/indexnow"
+@attribute [Authorize]
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Archive
+@using QuakeStream.Web.Localization
+@inject IndexNowStore Store
+@inject IndexNowSubmitter Submitter
+@inject QuakeArchive Archive
+@inject SiteAddress Site
+
+<PageTitle>IndexNow · Sarsel yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>IndexNow</h1>
+        <p class="adm-muted">Arşive yeni bir deprem sayfası eklendiğinde ya da büyüklüğü değiştiğinde adresi Bing, Yandex, Seznam ve Naver'e
+            bildirir. Adresler toplanıp en çok dakikada bir gönderilir. Google IndexNow kullanmaz; o site haritasını okur.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(_settings.Enabled ? "ok" : "muted")">@(_settings.Enabled ? "● Açık" : "● Kapalı")</span>
+</div>
+
+@if (_message is not null)
+{
+    <p class="adm-alert adm-alert-ok" role="status">@_message</p>
+}
+
+<section class="adm-stats">
+    <div class="adm-stat"><span>Arşivdeki deprem</span><b>@_archived</b><small><a href="/deprem-arsivi" target="_blank" rel="noopener">/deprem-arsivi ↗</a></small></div>
+    <div class="adm-stat"><span>Gönderim bekleyen adres</span><b>@Submitter.Pending</b><small>dakikada bir gönderilir</small></div>
+    <div class="adm-stat"><span>Site adresi</span><b>@(Site.Current ?? "bilinmiyor")</b><small>@(Submitter.Active ? "canlı ortam" : "geliştirme ortamı: gönderim yapılmaz")</small></div>
+</section>
+
+<section class="adm-card adm-narrow">
+    <h2>Ayarlar</h2>
+    <p>Anahtar: <code>@_settings.Key</code></p>
+    <p class="adm-muted">Anahtar herkese açıktır; arama motorları sitenin size ait olduğunu <a href="/@(_settings.Key).txt" target="_blank" rel="noopener">/@(_settings.Key).txt</a> dosyasından doğrular.</p>
+    <form method="post" @formname="indexnow-toggle" @onsubmit="ToggleAsync" class="adm-form">
+        <AntiforgeryToken />
+        <input type="hidden" name="enabled" value="@(_settings.Enabled ? "0" : "1")" />
+        <div class="adm-actionbar">
+            <button type="submit" class="adm-btn @(_settings.Enabled ? "adm-btn-ghost" : "adm-btn-primary")">@(_settings.Enabled ? "Kapat" : "Aç")</button>
+        </div>
+    </form>
+    <form method="post" @formname="indexnow-all" @onsubmit="SubmitAllAsync" class="adm-form">
+        <AntiforgeryToken />
+        <input type="hidden" name="all" value="1" />
+        <p class="adm-muted">İlk kurulumda ya da uzun bir kesintiden sonra arşivdeki tüm sayfaları (Türkçe ve İngilizce) sıraya alır.</p>
+        <div class="adm-actionbar">
+            <button type="submit" class="adm-btn adm-btn-ghost" disabled="@(!_settings.Enabled)">Tüm arşiv adreslerini gönder</button>
+        </div>
+    </form>
+</section>
+
+<section class="adm-card">
+    <h2>Son gönderimler</h2>
+    @if (_recent.Count == 0)
+    {
+        <p class="adm-muted">Henüz gönderim yok.</p>
+    }
+    else
+    {
+        <table class="adm-table">
+            <thead><tr><th>Zaman (TSİ)</th><th>Adres</th><th>Sonuç</th><th>İlk adres</th></tr></thead>
+            <tbody>
+                @foreach (var s in _recent)
+                {
+                    <tr>
+                        <td>@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(s.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                        <td>@s.Urls</td>
+                        <td>@(s.StatusCode is { } code ? $"HTTP {code}{(code is 200 or 202 ? " ✓" : "")}" : s.Error ?? "–")</td>
+                        <td><code>@s.FirstUrl</code></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromForm(FormName = "indexnow-toggle", Name = "enabled")] public string? Enabled { get; set; }
+    [SupplyParameterFromForm(FormName = "indexnow-all", Name = "all")] public string? All { get; set; }
+
+    private IndexNowSettings _settings = new("");
+    private IReadOnlyList<IndexNowSubmission> _recent = [];
+    private int _archived;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _settings = await Store.GetAsync();
+        _recent = await Store.RecentAsync();
+        _archived = (await Archive.ListAsync(pageSize: 1)).Total;
+    }
+
+    private async Task ToggleAsync()
+    {
+        await Store.SetEnabledAsync(Enabled == "1");
+        await LoadAsync();
+        _message = _settings.Enabled ? "IndexNow açıldı." : "IndexNow kapatıldı; bekleyen adresler gönderilmeyecek.";
+    }
+
+    private async Task SubmitAllAsync()
+    {
+        var (items, total) = await Archive.ListAsync(pageSize: 50_000);
+        Submitter.Enqueue(items.SelectMany(e => new[] { e.Path(L10n.Tr), e.Path(L10n.En) }));
+        await LoadAsync();
+        _message = $"{total} depremin {total * 2} adresi sıraya alındı; bir dakika içinde gönderilir.";
+    }
+}

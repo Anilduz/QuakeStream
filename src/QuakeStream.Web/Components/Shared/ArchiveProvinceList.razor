@@ -1,0 +1,37 @@
+@* Province page: the strongest archived earthquakes of the province, each linking to its permanent page. *@
+@using System.Globalization
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services.Archive
+@inject QuakeArchive Archive
+
+@if (_items.Count > 0)
+{
+    <section class="arc-province">
+        <h2>@L10n.T(Lang, "arc.province.h2")</h2>
+        <p class="sub">@L10n.T(Lang, "arc.province.sub")</p>
+        <ol class="list">
+            @foreach (var e in _items)
+            {
+                <li class="sev-@e.Quake.Severity.ToString().ToLowerInvariant()">
+                    <a href="@e.Path(Lang)">
+                        <span class="mag">@e.Quake.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                        <span class="where">@L10n.Place(e.Quake, Lang)</span>
+                        <span class="when">@L10n.LocalTime(e.Quake.OccurredAt, Lang).ToString("d MMMM yyyy HH:mm", L10n.Culture(Lang)) · @e.Quake.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</span>
+                    </a>
+                </li>
+            }
+        </ol>
+        <p class="sub"><a href="@ArchiveSlug.IndexPath(Lang)">@L10n.T(Lang, "arc.h1") →</a></p>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Province { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+    [Parameter] public int Limit { get; set; } = 15;
+
+    private IReadOnlyList<ArchivedQuake> _items = [];
+
+    protected override async Task OnInitializedAsync() =>
+        _items = (await Archive.StrongestInProvinceAsync(Province, Limit)).OrderByDescending(e => e.Quake.OccurredAt).ToList();
+}

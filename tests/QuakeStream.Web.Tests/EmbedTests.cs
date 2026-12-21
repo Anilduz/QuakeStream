@@ -120,7 +120,7 @@ public sealed class EmbedTests : IClassFixture<EmbedTests.Factory>
         Assert.Contains("not an early-warning system", en);
         Assert.Contains("429 Too Many Requests", en);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("https://deprem.example.org/gomulebilir", sitemap);
         Assert.Contains("https://deprem.example.org/en/embed", sitemap);
     }

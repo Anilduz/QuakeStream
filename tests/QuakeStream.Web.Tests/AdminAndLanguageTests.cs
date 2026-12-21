@@ -133,7 +133,7 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
         Assert.Contains("Japonya", tr);
         Assert.Contains("hreflang=\"en\" href=\"https://deprem.example.org/en/earthquake/usgs/jp1\"", tr);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("https://deprem.example.org/en/earthquake/usgs/jp1", sitemap);
         Assert.Contains("xhtml:link", sitemap);
 

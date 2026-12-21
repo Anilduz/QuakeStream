@@ -1,0 +1,8 @@
+/* Earthquake archive: listings (/deprem-arsivi) and permanent event pages. Theme tokens from css/theme.css. */
+.arc-chips { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.arc-chips a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); text-decoration: none; color: var(--ink); }
+.arc-chips a:hover, .arc-chips a:focus-visible { border-color: var(--trace); background: var(--trace-soft); }
+.arc-chips b { font-family: var(--font-num); font-size: 1.05rem; font-weight: 600; text-transform: capitalize; }
+.arc-chips span { font-size: .8rem; color: var(--ink-2); }
+.arc-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 22px 0 0; font-size: .9rem; color: var(--ink-2); }
+.arc-note { margin-top: 28px; }

@@ -10,6 +10,7 @@ using QuakeStream.Web.Services.Felt;
 using QuakeStream.Web.Services.Embed;
 using QuakeStream.Web.Services.Push;
 using QuakeStream.Web.Services.Social;
+using QuakeStream.Web.Services.Archive;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -84,6 +85,8 @@ builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 // Embeddable widgets (/embed/...) and per-event share images (/og/...).
 builder.Services.AddEmbeds();
+// Permanent pages for significant earthquakes (/deprem/2026-12-21-malatya-yesilyurt-4-8), sitemaps per year, IndexNow.
+builder.Services.AddQuakeArchive(builder.Configuration);
 
 var app = builder.Build();
 
@@ -129,6 +132,7 @@ app.Use((ctx, next) =>
 
 // Visitors get a 503 page while maintenance is on; /cms, /healthz and static files stay available.
 app.UseMaintenanceMode();
+app.UseQuakeArchiveRedirects();
 if (standalone)
 {
     app.UseQuakePublicApi();
@@ -160,6 +164,7 @@ app.MapEmailAlertEndpoints();
 app.MapFeltEndpoints();
 app.MapEmbedEndpoints();
 app.MapSiteEndpoints();
+app.MapArchiveEndpoints();
 app.MapDefaultEndpoints();
 
 app.Run();
