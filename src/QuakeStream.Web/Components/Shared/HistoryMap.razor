@@ -1,0 +1,44 @@
+@* Leaflet map for the fault and historic-earthquake pages (js/historyMap.js). The data is inlined as JSON so the
+   page needs no extra request; traces are the approximate GEM lines picked for a fault system. *@
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.History
+@inject Microsoft.Extensions.Options.IOptions<MapOptions> MapSettings
+
+<div id="history-map" class="mini-map history-map" role="img" aria-label="@Label"
+     data-tiles-light="@MapSettings.Value.TileUrlLight" data-tiles-dark="@MapSettings.Value.TileUrlDark" data-attribution="@MapSettings.Value.Attribution"
+     data-osm="@(MapSettings.Value.UsesOsm ? "true" : "false")">
+    @((MarkupString)("<script type=\"application/json\">" + Json() + "</script>"))
+</div>
+<script src="js/historyMap.js" defer></script>
+
+@code {
+    [Parameter, EditorRequired] public string Lang { get; set; } = L10n.Tr;
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public IReadOnlyList<FaultGeometry.Trace> Traces { get; set; } = [];
+    [Parameter] public IReadOnlyList<Earthquake> Quakes { get; set; } = [];
+    [Parameter] public HistoricQuakes.HistoricQuake? Epicentre { get; set; }
+
+    private const string FaultAttribution =
+        "Faults: <a href=\"https://github.com/GEMScienceTools/gem-global-active-faults\" target=\"_blank\" rel=\"noopener\">GEM GAF-DB</a> (<a href=\"https://creativecommons.org/licenses/by-sa/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY-SA 4.0</a>)";
+
+    private static double R(double v) => Math.Round(v, 3);
+
+    private string Json() => JsonSerializer.Serialize(new
+    {
+        traces = Traces.Select(t => t.Points.Select(p => new[] { R(p.Lon), R(p.Lat) })),
+        attribution = Traces.Count > 0 ? (Lang == L10n.En ? FaultAttribution : FaultAttribution.Replace("Faults:", "Fay hatları:")) : null,
+        quakes = Quakes.Select(q => new
+        {
+            lat = R(q.Latitude),
+            lon = R(q.Longitude),
+            mag = q.Magnitude,
+            href = L10n.QuakePath(q, Lang),
+            label = $"M{q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)} · {L10n.Place(q, Lang)} · {L10n.LocalTime(q.OccurredAt, Lang).ToString("dd.MM.yyyy HH:mm", L10n.Culture(Lang))}",
+        }),
+        epicentre = Epicentre is { } e ? new { lat = e.Latitude, lon = e.Longitude, mag = e.Magnitude, label = e.Name.For(Lang) } : null,
+    }).Replace("</", "<\\/");
+}

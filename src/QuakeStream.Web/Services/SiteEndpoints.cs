@@ -90,6 +90,10 @@ public static class SiteEndpoints
             foreach (var e in places ?? [])
             {
                 Pair(e.TrPath, e.EnPath, null, e.ChangeFreq);
+            // history: evergreen fault and historic-earthquake pages.
+            foreach (var (tr, en) in History.HistoryPages.SitemapPairs())
+            {
+                Pair(tr, en, null, "monthly");
             }
 
             Pair(L10n.PrivacyPath(L10n.Tr), L10n.PrivacyPath(L10n.En), null, "yearly");

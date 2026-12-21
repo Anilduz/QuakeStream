@@ -8,6 +8,7 @@
 @using QuakeStream.Web.Components.Shared
 @using QuakeStream.Web.Localization
 @using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.History
 @inject QuakeFeed Feed
 @inject IServiceProvider Services
 @inject IConfiguration Config
@@ -101,6 +102,15 @@
 
         <ArchiveProvinceList Province="@p.Name" Lang="@_lang" />
         <ProvinceDistricts Province="p" Lang="@_lang" />
+        @if (HistoricQuakes.ForProvince(p.Name) is { Count: > 0 } historic)
+        {
+            <section>
+                <link rel="stylesheet" href="css/history.css" />
+                <h2>@T("hist.inprovince")</h2>
+                <HistoricList Items="historic" Lang="@_lang" />
+                <p class="sub"><a href="@HistoricQuakes.IndexPath(_lang)">@T("hist.all")</a> · <a href="@FaultSystems.IndexPath(_lang)">@T("fault.all")</a></p>
+            </section>
+        }
 
         <p class="disclaimer">@T("detail.disclaimer")</p>
     </main>
