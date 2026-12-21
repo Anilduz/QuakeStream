@@ -32,9 +32,9 @@
 .timeline a { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; padding: 9px 6px; color: inherit; text-decoration: none; border-radius: var(--radius); }
 .timeline a:hover, .timeline a:focus-visible { background: var(--sunk); }
 .tl-mag { grid-row: span 2; align-self: center; font-family: var(--font-num); font-weight: 600; font-size: .8rem; line-height: 1.2; padding: 3px 7px; border-radius: var(--radius);
-    border: 1px solid currentColor; color: var(--m-light); white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
-.sev-strong .tl-mag { color: var(--m-strong); }
-.sev-major .tl-mag { color: var(--m-major); }
+    border: 1px solid currentColor; color: var(--mt-light); white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+.sev-strong .tl-mag { color: var(--mt-strong); }
+.sev-major .tl-mag { color: var(--mt-major); }
 .tl-name { font-weight: 500; }
 .tl-when { grid-column: 2; font-size: .8rem; color: var(--ink-2); }
 .decade h2 { font-family: var(--font-num); }

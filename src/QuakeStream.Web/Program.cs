@@ -89,6 +89,19 @@ builder.Services.AddEmbeds();
 // Permanent pages for significant earthquakes (/deprem/2026-12-21-malatya-yesilyurt-4-8), sitemaps per year, IndexNow.
 builder.Services.AddQuakeArchive(builder.Configuration);
 
+// Compress HTML, JSON, XML and RSS made at request time (static assets are precompressed at build).
+// Admin pages are left out: they carry antiforgery tokens and are not worth the BREACH risk.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+    o.MimeTypes = Microsoft.AspNetCore.ResponseCompression.ResponseCompressionDefaults.MimeTypes
+        .Concat(["application/rss+xml", "application/geo+json", "image/svg+xml"]);
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+
 var app = builder.Build();
 
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
@@ -117,6 +130,10 @@ if (!app.Environment.IsDevelopment())
 app.UseWhen(
     ctx => !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/healthz"),
     branch => branch.UseStatusCodePagesWithReExecute("/bulunamadi"));
+
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/cms") && !ctx.Request.Path.StartsWithSegments("/hubs") && !ctx.Request.Path.StartsWithSegments("/_blazor"),
+    branch => branch.UseResponseCompression());
 
 // Routing must come after the re-execute middleware so the 404 page is routed on re-execution.
 app.UseRouting();
