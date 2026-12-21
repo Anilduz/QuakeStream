@@ -1,0 +1,135 @@
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Felt
+@inject FeltStore Store
+@inject TimeProvider Time
+@inject NavigationManager Nav
+
+@* "Hissettim" reports and the felt map. Static SSR: the form posts without JavaScript (province path);
+   js/felt.js adds "use my location" and draws the map. *@
+<link rel="stylesheet" href="css/felt.css" />
+<section id="hissettim" class="felt" aria-labelledby="felt-title">
+    <h2 id="felt-title">@T("felt.h2")</h2>
+    <p class="sub felt-summary">
+        @if (_summary.Total == 0)
+        {
+            @T("felt.none")
+        }
+        else if (_summary.FarthestKm is { } far)
+        {
+            @L10n.T(Lang, "felt.summary", _summary.Total, far.ToString("0", CultureInfo.InvariantCulture))
+        }
+        else
+        {
+            @L10n.T(Lang, "felt.summary.short", _summary.Total)
+        }
+    </p>
+
+    @if (_summary.Cells.Count > 0)
+    {
+        <div id="felt-map" class="mini-map felt-map" role="img" aria-label="@T("felt.mapalt")"
+             data-lat="@F(Quake.Latitude)" data-lon="@F(Quake.Longitude)" data-size="@F(FeltCell.Size)"
+             data-cells="@CellsJson()" data-cell-label="@T("felt.cell")"></div>
+        <div class="felt-legend" aria-label="@T("felt.legend")">
+            <span class="felt-legend-title">@T("felt.legend")</span>
+            @foreach (var l in FeltLevels.All)
+            {
+                <span><i class="felt-swatch mmi-@l.Mmi" aria-hidden="true"></i>@FeltLevels.Roman(l.Mmi) · @T("felt.level." + l.Key)</span>
+            }
+        </div>
+        <p class="felt-note">@L10n.T(Lang, "felt.mapnote", FeltRules.MinReportsPerCell)</p>
+    }
+
+    @if (_result is { } r)
+    {
+        <p class="felt-status @(r == FeltResult.Ok ? "ok" : "error")" role="status">@T("felt.msg." + r)</p>
+    }
+
+    @if (!_open)
+    {
+        <p class="felt-note">@T("felt.closed")</p>
+    }
+    else if (_already)
+    {
+        @if (_result != FeltResult.Ok)
+        {
+            <p class="felt-note">@T("felt.done")</p>
+        }
+    }
+    else
+    {
+        <p>@T("felt.lead")</p>
+        <form id="felt-form" class="felt-form" method="post" action="@FeltEndpoints.ApiPath(Quake)"
+              data-locate-ok="@T("felt.locate.ok")" data-locate-fail="@T("felt.locate.fail")">
+            <AntiforgeryToken />
+            <input type="hidden" name="lang" value="@Lang" />
+            <fieldset>
+                <legend>@T("felt.intensity")</legend>
+                @foreach (var l in FeltLevels.All)
+                {
+                    <label class="felt-level"><input type="radio" name="intensity" value="@l.Key" required /> <i class="felt-swatch mmi-@l.Mmi" aria-hidden="true"></i> @T("felt.level." + l.Key)</label>
+                }
+            </fieldset>
+            <fieldset>
+                <legend>@T("felt.where")</legend>
+                <div class="felt-where">
+                    <label class="field">
+                        <span>@T("felt.province")</span>
+                        <select name="province">
+                            <option value="">@T("felt.province.pick")</option>
+                            @foreach (var p in Provinces.All)
+                            {
+                                <option value="@p.Slug">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <span class="felt-or" data-geo hidden>@T("felt.or")</span>
+                    <span class="felt-geo" data-geo hidden>
+                        <button type="button" class="btn ghost" data-action="locate">@T("felt.locate")</button>
+                        <button type="button" class="btn ghost" data-action="clear" hidden>@T("felt.locate.clear")</button>
+                    </span>
+                </div>
+                <input type="hidden" name="lat" value="" />
+                <input type="hidden" name="lon" value="" />
+                <p class="felt-help" data-geo hidden>@T("felt.locate.help")</p>
+                <p class="felt-geo-status" role="status" aria-live="polite"></p>
+            </fieldset>
+            <label class="consent push-consent">
+                <input type="checkbox" name="consent" value="true" required />
+                <span>@((MarkupString)L10n.T(Lang, "felt.consent", $"<a href=\"{L10n.PrivacyPath(Lang)}#hissettim\" target=\"_blank\" rel=\"noopener\">{T("felt.consent.link")}</a>"))</span>
+            </label>
+            <div class="push-actions">
+                <button type="submit" class="btn">@T("felt.submit")</button>
+            </div>
+        </form>
+    }
+</section>
+<script src="js/felt.js" defer></script>
+
+@code {
+    [Parameter, EditorRequired] public Earthquake Quake { get; set; } = default!;
+    [Parameter] public string Lang { get; set; } = L10n.Tr;
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private FeltSummary _summary = FeltSummary.Empty;
+    private bool _open;
+    private bool _already;
+    private string? _result;
+
+    private string T(string key) => L10n.T(Lang, key);
+    private static string F(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _open = FeltRules.IsOpen(Quake, Time.GetUtcNow());
+        _already = HttpContext is not null && FeltCookie.Has(HttpContext.Request, Quake.Id);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        _result = query.TryGetValue("hissettim", out var v) && FeltResult.All.Contains(v.ToString()) ? v.ToString() : null;
+        _summary = await Store.SummaryAsync(Quake);
+    }
+
+    private string CellsJson() => JsonSerializer.Serialize(_summary.Cells.Select(c => new { lat = c.Lat, lon = c.Lon, n = c.Count, mmi = c.Mmi }));
+}

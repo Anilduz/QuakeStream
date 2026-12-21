@@ -98,6 +98,31 @@
         geri aldığınızda Analytics çerezleri silinir ve etiketler yüklenmez.
     </p>
 
+    <h3 id="hissettim">e) Hissettim bildirimleri (isteğe bağlı)</h3>
+    <p>
+        Bir deprem sayfasında "Hissettim" formunu ayrı onay kutusunu işaretleyerek gönderirseniz şu bilgiler işlenir:
+        seçtiğiniz şiddet (ör. "Hafif hissettim") ve yaklaşık konumunuz. Konum için ya listeden seçtiğiniz ilin merkezi
+        ya da "Konumumu kullan" düğmesine basarsanız tarayıcınızın verdiği konum kullanılır; tarayıcı konumu cihazınızda
+        ve sunucuda 0,1 derecelik (yaklaşık 10 km'lik) bir kareye yuvarlanır. Veritabanına yalnızca depremin kimliği,
+        bu kare, şiddet ve bildirim zamanı yazılır. Tam konumunuz, IP adresiniz, tarayıcı bilginiz veya sizi tanıtan bir
+        kimlik kaydedilmez.
+    </p>
+    <p>
+        Amaç: depremin nerede ve ne şiddette hissedildiğini gösteren hissedilme haritasını oluşturmak. Haritada ve
+        <code>/api/quakes/…/felt</code> adresinde yalnızca en az 3 bildirim bulunan karelerin toplu sayısı ve ortanca
+        şiddeti gösterilir; tek tek bildirimler yayımlanmaz. Bildirim yalnızca son 7 gündeki depremler için alınır.
+        Aynı depremi bir tarayıcıdan bir kez bildirebilmeniz için, bildirdiğiniz depremlerin kimliklerini içeren
+        <code>qs-hissettim</code> adlı bir çerez 7 gün saklanır; bu çerez sizi tanıtan bir bilgi içermez. Kötüye kullanımı
+        önlemek için IP adresiniz yalnızca bir saatlik bellek içi sayaçta kullanılır ve saklanmaz.
+    </p>
+    <p>
+        Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız. Saklama süresi: 90 gün; süresi dolan kayıtlar otomatik olarak
+        silinir. Bu veriler yurt içinde veya yurt dışında üçüncü kişilere aktarılmaz. Rızanızı vermemeniz sitenin diğer
+        özelliklerini kısıtlamaz. Rızanızı dilediğiniz an geri alabilirsiniz; kayıt sizi tanıtan bir bilgi içermediğinden
+        gönderilmiş tek bir bildirim sonradan size bağlanamaz, ancak tüm kayıtlar en geç 90 gün sonra silinir. Talepleriniz
+        için aşağıdaki haklar bölümündeki kanalları kullanabilirsiniz.
+    </p>
+
     <h2>3. Aktarım</h2>
     <p>
         Harita altlıkları OpenStreetMap ve (yapılandırılmışsa) CARTO sunucularından yüklenir. Bu yüklemeler

@@ -1,0 +1,37 @@
+/* "Hissettim" section on the event page. Uses the shared tokens from theme.css (light and dark). */
+.felt { margin-top: 28px; }
+.felt .felt-summary { font-family: var(--font-num); font-size: 1.05rem; color: var(--ink); margin-bottom: 10px; }
+.felt-map { height: 280px; margin: 10px 0 6px; }
+.felt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; color: var(--ink-2); align-items: center; }
+.felt-legend-title { font-weight: 600; color: var(--ink); }
+.felt-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.felt-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex: none; vertical-align: -1px; }
+.felt-swatch.mmi-3 { background: var(--m-minor); }
+.felt-swatch.mmi-5 { background: var(--m-light); }
+.felt-swatch.mmi-6 { background: var(--m-strong); }
+.felt-swatch.mmi-7 { background: var(--m-major); }
+.felt-note { font-size: .88rem; color: var(--ink-2); margin: 8px 0; }
+.felt-status { margin: 12px 0; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--rule-strong); background: var(--sheet); }
+.felt-status.ok { border-color: var(--ok); color: var(--ok); }
+.felt-status.error { border-color: var(--signal); color: var(--signal); }
+.felt-form { margin: 14px 0 8px; padding: 16px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; gap: 16px; max-width: 560px; }
+.felt-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.felt-form legend, .felt-form .field > span { font-size: .82rem; color: var(--ink-2); margin-bottom: 4px; }
+.felt-level { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); cursor: pointer; }
+.felt-level:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.felt-level input { accent-color: var(--ink); margin: 0 4px 0 0; }
+.felt-where { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.felt-form .field { display: grid; gap: 2px; min-width: 200px; }
+.felt-form select { font: inherit; padding: 6px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); }
+.felt-or { color: var(--ink-3); font-size: .86rem; padding-bottom: 8px; }
+.felt-geo { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.felt-help { font-size: .82rem; color: var(--ink-3); margin: 0; }
+.felt-geo-status { font-size: .86rem; color: var(--ink-2); margin: 0; }
+.felt-geo-status:empty { display: none; }
+.felt-form .consent input { accent-color: var(--ink); }
+@media (max-width: 520px) {
+    .felt-where { flex-direction: column; align-items: stretch; }
+    .felt-form .field { min-width: 0; }
+    .felt-or { padding: 0; }
+    .felt-map { height: 240px; }
+}
