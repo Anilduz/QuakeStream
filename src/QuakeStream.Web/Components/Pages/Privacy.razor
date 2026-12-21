@@ -42,7 +42,7 @@
         <b>Site kapalıyken bildirim (Web Push):</b> <a href="/bildirimler">Bildirimler</a> sayfasında ayrı onay kutusunu
         işaretleyip "Bildirimleri aç" düğmesine basarsanız, tarayıcınızın bildirim hizmeti (tarayıcınıza göre Google,
         Mozilla, Apple veya Microsoft) cihazınız için bir abonelik adresi ve şifreleme anahtarları oluşturur. Bunları ve
-        seçtiğiniz ayarları (bölge, varsa il, en az büyüklük, dil) ve onay zamanını yalnızca deprem bildirimi göndermek
+        seçtiğiniz ayarları (bölge, varsa seçtiğiniz iller, en az büyüklük, dil) ve onay zamanını yalnızca deprem bildirimi göndermek
         amacıyla veritabanımızda saklarız. Adınız, e-postanız, konumunuz veya IP adresiniz bu kayda eklenmez.
         Bildirim içeriği şifrelenerek tarayıcınızın bildirim hizmetine iletilir; bu hizmetlerin sunucuları yurt
         dışında olabilir.
@@ -51,6 +51,21 @@
         Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız; yurt dışına aktarım için KVKK m.9 kapsamında açık rızanız.
         Saklama süresi: bildirimleri kapatana kadar. "Bildirimleri kapat" düğmesine bastığınızda, tarayıcı izni
         geri alındığında veya bildirim hizmeti aboneliği geçersiz saydığında kayıt silinir. Bildirimler ticari ileti
+        değildir; reklam veya tanıtım içermez.
+    </p>
+    <p id="eposta-uyari">
+        <b>E-posta ile uyarı:</b> <a href="/bildirimler#eposta">Bildirimler</a> sayfasında e-posta adresinizi girip ayrı açık rıza
+        kutusunu işaretlerseniz, e-posta adresinizi, seçtiğiniz ayarları (bölge, varsa iller, en az büyüklük, dil), kayıt ve onay
+        zamanlarını yalnızca deprem uyarısı göndermek amacıyla veritabanımızda saklarız. Adresinize önce bir onay bağlantısı
+        gönderilir; bağlantıya tıklamadığınız sürece uyarı gönderilmez. Onay bağlantısının kendisi saklanmaz, yalnızca doğrulama
+        için tek yönlü özeti (hash) tutulur. Kayıt formunda IP adresiniz yalnızca kısa süreli bellek içi sayaçta, aşırı denemeleri
+        sınırlamak için kullanılır ve saklanmaz.
+    </p>
+    <p>
+        Hukuki sebep: KVKK m.5/1 uyarınca açık rızanız. Saklama süresi: abonelikten çıkana kadar. Her e-postadaki
+        "Abonelikten çık" bağlantısıyla kaydınız silinir. Onaylanmayan kayıtlar 48 saat içinde kendiliğinden silinir.
+        Aktarım: e-postalar, sitenin kullandığı e-posta gönderim (SMTP) hizmeti sağlayıcısı aracılığıyla iletilir; bu
+        sağlayıcı iletim için e-posta adresinizi ve e-postanın içeriğini işler. E-posta uyarıları ticari elektronik ileti
         değildir; reklam veya tanıtım içermez.
     </p>
 
@@ -89,7 +104,8 @@
         sırasında tarayıcınız bu hizmetlere, yurt dışındaki sunucular dahil,
         doğrudan bağlanır ve IP adresiniz bu hizmetlerce görülebilir. Konum bilginiz bu hizmetlere gönderilmez.
         Rıza vermeniz halinde analiz verileri Google'a (yukarıdaki d bendi), site kapalıyken bildirim almayı seçtiyseniz
-        bildirim içeriği tarayıcınızın bildirim hizmetine (yukarıdaki b bendi) aktarılır.
+        bildirim içeriği tarayıcınızın bildirim hizmetine (yukarıdaki b bendi) aktarılır. E-posta uyarısına abone
+        olduysanız e-posta adresiniz ve uyarı içeriği, e-postaları iletmek için e-posta gönderim (SMTP) hizmeti sağlayıcısına aktarılır.
     </p>
 
     <h2>4. Haklarınız</h2>

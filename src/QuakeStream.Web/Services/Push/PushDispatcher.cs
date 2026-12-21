@@ -98,14 +98,7 @@ public sealed partial class PushDispatcher(
 
     public static bool Wants(PushSubscription s, Earthquake q)
     {
-        var inTurkey = q.Country is null or "TR";
-        return q.Magnitude >= s.MinMagnitude && s.Region switch
-        {
-            PushRegion.World => true,
-            PushRegion.Turkey => inTurkey,
-            PushRegion.Province => inTurkey && QuakeText.Fold(QuakeText.ProvinceOf(q)) == QuakeText.Fold(s.Province),
-            _ => false,
-        };
+        return q.Magnitude >= s.MinMagnitude && AlertFilter.InRegion(s.Region, s.ProvinceList, q);
     }
 
     /// <summary>A sample message to one subscriber, at most once a minute.</summary>

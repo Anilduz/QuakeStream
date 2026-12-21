@@ -32,12 +32,15 @@ public static class IngestionServiceCollectionExtensions
         {
             // Türkiye: AFAD, falling back to Kandilli. Rest of the world: USGS, in parallel.
             var kandilli = sp.GetRequiredService<IOptions<KandilliOptions>>().Value.Enabled;
+            // Each provider reports to SourceHealth, so one provider's outage is visible (and mailed to the admin).
+            IEarthquakeSource Monitored(IEarthquakeSource s) =>
+                new MonitoredEarthquakeSource(s, sp.GetRequiredService<SourceHealth>(), sp.GetRequiredService<TimeProvider>());
             IEarthquakeSource[] regional = kandilli
-                ? [sp.GetRequiredService<AfadEarthquakeSource>(), sp.GetRequiredService<KandilliEarthquakeSource>()]
-                : [sp.GetRequiredService<AfadEarthquakeSource>()];
+                ? [Monitored(sp.GetRequiredService<AfadEarthquakeSource>()), Monitored(sp.GetRequiredService<KandilliEarthquakeSource>())]
+                : [Monitored(sp.GetRequiredService<AfadEarthquakeSource>())];
             return new CompositeEarthquakeSource(
                 new FallbackEarthquakeSource(regional, sp.GetRequiredService<ILogger<FallbackEarthquakeSource>>()),
-                sp.GetRequiredService<UsgsEarthquakeSource>(),
+                Monitored(sp.GetRequiredService<UsgsEarthquakeSource>()),
                 sp.GetRequiredService<ILogger<CompositeEarthquakeSource>>());
         });
 
@@ -59,6 +62,7 @@ public static class IngestionServiceCollectionExtensions
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<EarthquakeStore>();
         services.AddSingleton<IngestionStatus>();
+        services.AddSingleton<SourceHealth>();
         services.AddSingleton<QuakeQueryService>();
         services.AddSingleton<QuakeTelemetry>();
         services.AddSingleton<IngestionWorker>();

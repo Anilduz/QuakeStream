@@ -253,3 +253,10 @@ body:has(.page) { height: auto; }
 .push-how { padding-left: 1.1rem; color: var(--ink); }
 .push-how li { margin: 4px 0; }
 .disclaimer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .84rem; color: var(--ink-2); }
+
+/* alerts: province picker and e-mail alerts on the notifications page */
+.province-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; max-height: 240px; overflow-y: auto; padding: 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); font-size: .9rem; }
+.province-list label { white-space: nowrap; }
+.email-alerts { margin-top: 28px; }
+.email-form .email-field { max-width: 360px; }
+.email-form input[type=email] { font: inherit; padding: 6px 8px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); }

@@ -5,6 +5,7 @@ using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Components;
 using QuakeStream.Web.Services;
+using QuakeStream.Web.Services.Mail;
 using QuakeStream.Web.Services.Push;
 using QuakeStream.Web.Services.Social;
 
@@ -71,6 +72,8 @@ builder.Services.AddSingleton<SocialPoster>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SocialPoster>());
 // No request logging: Telegram puts the bot token in the address.
 builder.Services.AddHttpClient(SocialPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+// E-mail alerts (double opt-in) and source outage mails; SMTP settings in /cms/e-posta.
+builder.Services.AddMailAlerts();
 builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 
@@ -79,6 +82,7 @@ var app = builder.Build();
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
 await app.Services.GetRequiredService<PushStore>().LoadAsync();
 await app.Services.GetRequiredService<SocialStore>().LoadAsync();
+await app.Services.LoadMailAlertsAsync();
 
 if (localSettingsError is not null)
 {
@@ -144,6 +148,7 @@ if (standalone)
 }
 
 app.MapPushEndpoints();
+app.MapEmailAlertEndpoints();
 app.MapSiteEndpoints();
 app.MapDefaultEndpoints();
 
