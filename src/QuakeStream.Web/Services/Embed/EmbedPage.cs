@@ -105,6 +105,7 @@ public static class EmbedPage
         if (isMap)
         {
             sb.Append("<script src=\"/lib/leaflet/leaflet.js\"></script>\n");
+            sb.Append("<script src=\"/js/tileFallback.js\"></script>\n");
         }
 
         sb.Append("<script src=\"/js/embed.js\" defer></script>\n</body>\n</html>\n");

@@ -15,10 +15,10 @@ jobs:
     # Runs only once FTP secrets are set and DEPLOY_ENABLED=true (Settings > Secrets and variables > Actions).
     if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     env:
-      REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || '/deprem.anilduz.com' }}
+      REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR || '/depremler.site' }}
       # Copy of the last working release, kept on the server outside the web root.
-      BACKUP_DIR: ${{ vars.FTP_BACKUP_DIR || '/_backup/deprem.anilduz.com' }}
-      SITE_URL: ${{ vars.SITE_URL || 'https://deprem.anilduz.com' }}
+      BACKUP_DIR: ${{ vars.FTP_BACKUP_DIR || '/_backup/depremler.site' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://depremler.site' }}
       FTP_HOST: ${{ secrets.FTP_HOST }}
       FTP_USER: ${{ secrets.FTP_USER }}
       FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
