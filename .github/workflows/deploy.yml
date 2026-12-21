@@ -124,14 +124,8 @@ jobs:
           # Nothing was uploaded yet: removing app_offline.htm restarts the unchanged live release.
           lftp -c "$(cat lftp.rc); cd \"$REMOTE_DIR\"; rm app_offline.htm"
 
-      - name: Keep backup as artifact
-        if: steps.backup.outputs.fresh == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: live-backup-${{ github.run_number }}
-          path: backup/
-          retention-days: 30
-          include-hidden-files: true
+      # The backup is not uploaded as a workflow artifact: the repository is public, and a copy of the live
+      # folder can hold server settings. The server keeps it in BACKUP_DIR for rollback.
 
       - name: Upload (with app_offline)
         id: upload
