@@ -8,6 +8,8 @@
 @inject QuakeStream.Web.Services.LocalSettingsProblem LocalSettingsProblem
 @inject Turnstile Turnstile
 
+@inject ILogger<Login> LoginLogger
+
 <PageTitle>Giriş · Depremler yönetim</PageTitle>
 
 <h1>Giriş yap</h1>
@@ -88,7 +90,8 @@ else
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Usually a missing write permission on App_Data.
+            // Usually a missing write permission on App_Data, or a wrong SQL Server connection string.
+            LoginLogger.LogError(ex, "Admin accounts could not be read");
             _storageError = true;
         }
         if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
