@@ -20,11 +20,15 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         long? LogRows,
         long? AdminRows,
         long? DiskFreeBytes,
-        long? DiskTotalBytes)
+        long? DiskTotalBytes,
+        IReadOnlyList<TableSize> Tables)
     {
         /// <summary>Share of the site folder taken by App_Data (database), 0..1.</summary>
         public double? DataShare => SiteBytes is > 0 && AppDataBytes is { } d ? Math.Min(1, (double)d / SiteBytes.Value) : null;
     }
+
+    /// <summary>One database table: its rows and, when the database reports it, its size including indexes.</summary>
+    public sealed record TableSize(string Name, long Rows, long? Bytes);
 
     public async Task<Snapshot> GetAsync(bool refresh = false, CancellationToken ct = default)
     {
@@ -70,7 +74,8 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
                 logs,
                 admins,
                 free,
-                total);
+                total,
+                await TablesAsync(ct));
             return _cached;
         }
         finally
@@ -87,6 +92,91 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         < 1024L * 1024 * 1024 => $"{bytes / 1024.0 / 1024.0:0.0} MB",
         _ => $"{bytes / 1024.0 / 1024.0 / 1024.0:0.00} GB",
     };
+
+    /// <summary>Every table with its row count and size, largest first; empty when the database cannot be read.</summary>
+    private async Task<IReadOnlyList<TableSize>> TablesAsync(CancellationToken ct)
+    {
+        if (!database.MayHaveData)
+        {
+            return [];
+        }
+
+        try
+        {
+            await using var c = await database.OpenAsync(ct);
+            var list = new List<TableSize>();
+            if (database.IsSqlServer)
+            {
+                // Catalog views only (no server-state permission needed); 8 KB pages, data plus indexes and long text.
+                await using var cmd = c.CreateCommand();
+                cmd.CommandText = """
+                    SELECT t.name,
+                           (SELECT COALESCE(SUM(p.rows), 0) FROM sys.partitions p WHERE p.object_id = t.object_id AND p.index_id IN (0, 1)),
+                           (SELECT COALESCE(SUM(CAST(a.total_pages AS BIGINT)), 0) * 8192 FROM sys.partitions p
+                                JOIN sys.allocation_units a ON a.container_id = p.partition_id WHERE p.object_id = t.object_id)
+                    FROM sys.tables t
+                    """;
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                {
+                    list.Add(new TableSize(r.GetString(0), r.Long(1), r.Long(2)));
+                }
+            }
+            else
+            {
+                var names = new List<string>();
+                await using (var cmd = c.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+                    await using var r = await cmd.ExecuteReaderAsync(ct);
+                    while (await r.ReadAsync(ct))
+                    {
+                        names.Add(r.GetString(0));
+                    }
+                }
+
+                var sizes = await SqliteSizesAsync(c, ct);
+                foreach (var name in names)
+                {
+                    await using var cmd = c.CreateCommand();
+                    cmd.CommandText = $"SELECT COUNT(*) FROM \"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+                    list.Add(new TableSize(name, Convert.ToInt64(await cmd.ExecuteScalarAsync(ct)), sizes?.GetValueOrDefault(name)));
+                }
+            }
+
+            return [.. list.OrderByDescending(t => t.Bytes ?? 0).ThenByDescending(t => t.Rows).ThenBy(t => t.Name, StringComparer.Ordinal)];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Bytes per table (indexes counted with their table) from SQLite's dbstat, when the build has it.</summary>
+    private static async Task<Dictionary<string, long>?> SqliteSizesAsync(DbConnection c, CancellationToken ct)
+    {
+        try
+        {
+            var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                SELECT COALESCE(m.tbl_name, d.name), SUM(d.pgsize)
+                FROM dbstat d LEFT JOIN sqlite_master m ON m.name = d.name
+                GROUP BY COALESCE(m.tbl_name, d.name)
+                """;
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                sizes[r.GetString(0)] = r.Long(1);
+            }
+
+            return sizes;
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
 
     private async Task<(long?, long?, long?)> CountRowsAsync(CancellationToken ct)
     {

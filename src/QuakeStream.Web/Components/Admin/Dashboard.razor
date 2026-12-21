@@ -87,7 +87,7 @@
             <div><dt>Toplam kullanılan (site klasörü)</dt><dd>@StorageUsage.Format(_usage?.SiteBytes)</dd></div>
             <div><dt>Uygulama dosyaları</dt><dd>@StorageUsage.Format(_usage is { SiteBytes: { } s, AppDataBytes: var d, LogFolderBytes: var l } ? s - (d ?? 0) - (l ?? 0) : null)</dd></div>
             <div><dt>Veri klasörü (App_Data)</dt><dd>@StorageUsage.Format(_usage?.AppDataBytes)</dd></div>
-            <div><dt>Veritabanı dosyası</dt><dd>@StorageUsage.Format(_usage?.DatabaseBytes)</dd></div>
+            <div><dt>Veritabanı</dt><dd>@StorageUsage.Format(_usage?.DatabaseBytes)</dd></div>
             <div><dt>Sunucu logları (logs)</dt><dd>@StorageUsage.Format(_usage?.LogFolderBytes)</dd></div>
         </dl>
         <dl>
@@ -106,7 +106,41 @@
     }
 </section>
 
-<div data-key="cards" style="@Order.Style("dashboard", "cards", 3)" class="adm-grid adm-sortable" data-order="dashboard-cards" data-order-label="Özet kartları">
+<section data-key="tables" style="@Order.Style("dashboard", "tables", 3)" class="adm-card adm-usage">
+    <header class="adm-card-head">
+        <h2>Veritabanı tabloları</h2>
+        <span class="adm-muted">@(Database.IsSqlServer ? "SQL Server" : "SQLite")@(_usage?.DatabaseBytes is { } total ? $" · toplam {StorageUsage.Format(total)}" : "")</span>
+    </header>
+    @if (_usage is not { Tables.Count: > 0 })
+    {
+        <p class="adm-empty">Veritabanı okunamadı ya da henüz tablo yok.</p>
+    }
+    else
+    {
+        var biggest = _usage.Tables.Max(t => t.Bytes ?? 0);
+        <table class="adm-table adm-table-sizes">
+            <thead><tr><th>Tablo</th><th class="num">Satır</th><th class="num">Boyut</th><th>Pay</th></tr></thead>
+            <tbody>
+                @foreach (var t in _usage.Tables)
+                {
+                    <tr>
+                        <td class="adm-cell-wide"><code>@t.Name</code></td>
+                        <td class="num" data-label="Satır" data-sort="@t.Rows">@Count(t.Rows)</td>
+                        <td class="num" data-label="Boyut" data-sort="@(t.Bytes ?? -1)">@StorageUsage.Format(t.Bytes)</td>
+                        <td data-label="Pay" data-sort="@(t.Bytes ?? -1)">
+                            @if (t.Bytes is { } b && biggest > 0)
+                            {
+                                <span class="adm-bar" role="img" aria-label="En büyük tablonun yüzde @((100.0 * b / biggest).ToString("0", CultureInfo.InvariantCulture))'i"><span style="width:@((100.0 * b / biggest).ToString("0.#", CultureInfo.InvariantCulture))%"></span></span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<div data-key="cards" style="@Order.Style("dashboard", "cards", 4)" class="adm-grid adm-sortable" data-order="dashboard-cards" data-order-label="Özet kartları">
     <section data-key="errors" style="@Order.Style("dashboard-cards", "errors", 0)" class="adm-card">
         <header class="adm-card-head"><h2>Son hatalar</h2><a href="/cms/hatalar">Tümü</a></header>
         @if (_recentErrors.Count == 0)

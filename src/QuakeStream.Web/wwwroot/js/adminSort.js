@@ -156,6 +156,8 @@
 
     // Tables: click a column header to sort its rows; click again to reverse.
     function key(td) {
+        var given = td.getAttribute('data-sort');
+        if (given !== null && given !== '' && !isNaN(Number(given))) return Number(given);
         var time = td.querySelector('time[datetime]');
         if (time) return time.getAttribute('datetime');
         var text = (td.textContent || '').trim();
