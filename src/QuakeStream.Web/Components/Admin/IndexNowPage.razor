@@ -65,10 +65,10 @@
                 @foreach (var s in _recent)
                 {
                     <tr>
-                        <td>@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(s.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</td>
-                        <td>@s.Urls</td>
-                        <td>@(s.StatusCode is { } code ? $"HTTP {code}{(code is 200 or 202 ? " ✓" : "")}" : s.Error ?? "–")</td>
-                        <td><code>@s.FirstUrl</code></td>
+                        <td class="adm-cell-time">@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(s.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                        <td data-label="Adres">@s.Urls</td>
+                        <td data-label="Sonuç">@(s.StatusCode is { } code ? $"HTTP {code}{(code is 200 or 202 ? " ✓" : "")}" : s.Error ?? "–")</td>
+                        <td class="adm-cell-wide" data-label="İlk adres"><code>@s.FirstUrl</code></td>
                     </tr>
                 }
             </tbody>

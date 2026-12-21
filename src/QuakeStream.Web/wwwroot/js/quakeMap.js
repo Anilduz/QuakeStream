@@ -83,7 +83,31 @@ function popup(q) {
         `<a class="qp-link" href="${pathFor(q.id)}" data-enhance-nav="false">${tx.details}</a></div>`;
 }
 
+// Phones: filters start folded so the list is visible, and the sheet handle also opens/closes with a swipe.
+function setUpSheet() {
+    const phone = matchMedia('(max-width: 800px)').matches;
+    if (phone) {
+        document.querySelector('details[data-filters]')?.removeAttribute('open');
+    }
+    const handle = document.querySelector('[data-sheet-toggle]');
+    if (!handle || handle.dataset.swipe) return;
+    handle.dataset.swipe = '1';
+    let startY = null;
+    handle.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
+    handle.addEventListener('touchend', e => {
+        if (startY === null) return;
+        const dy = e.changedTouches[0].clientY - startY;
+        startY = null;
+        const open = handle.getAttribute('aria-expanded') === 'true';
+        if ((dy > 40 && open) || (dy < -40 && !open)) {
+            e.preventDefault(); // no extra click after the swipe
+            handle.click();
+        }
+    });
+}
+
 export function init(elementId, quakes, ref, tiles, language) {
+    setUpSheet();
     dotnetRef = ref;
     lang = language === 'en' ? 'en' : 'tr';
     // Turkish visitors start on Türkiye, English visitors on the whole world.

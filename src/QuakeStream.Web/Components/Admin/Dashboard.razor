@@ -10,6 +10,7 @@
 @inject IServiceProvider Services
 @inject StorageUsage Usage
 @inject TrafficGuard Traffic
+@inject RuntimeHistory Runtime
 
 <PageTitle>Özet · Sarsel yönetim</PageTitle>
 
@@ -29,6 +30,48 @@
     <div class="adm-stat"><span>Canlı ziyaretçi</span><b>@Traffic.LiveVisitors</b><small><a href="/cms/trafik">@(Traffic.IsLiteNow ? "hafif görünüm açık" : "trafik koruması →")</a></small></div>
     <div class="adm-stat"><span>Bellekte</span><b>@_inMemory</b><small>son 30 gün</small></div>
     <div class="adm-stat"><span>Veritabanı</span><b>@StorageUsage.Format(_usage?.DatabaseBytes)</b><small>@(_status?.StorageError is { } se ? $"hata: {se}" : Logs.IsPersistent ? "SQLite, log kalıcı" : "yalnızca bellek")</small></div>
+</section>
+
+<section class="adm-card adm-usage adm-runtime">
+    <header class="adm-card-head">
+        <h2>Yayın ve kesintiler</h2>
+        <a href="/cms/yeniden-baslat">Yeniden başlat</a>
+    </header>
+    <div class="adm-usage-grid">
+        <dl>
+            <div><dt>Son deploy</dt><dd>@Local(Runtime.DeployedAt) <span class="adm-muted">(@Ago(Runtime.DeployedAt))</span></dd></div>
+            <div><dt>Sürüm</dt><dd>@if (_current?.Commit is { Length: >= 7 } c)
+                {<a href="https://github.com/Anilduz/QuakeStream/commit/@c" target="_blank" rel="noopener">@_current.Version</a>}
+                else {@(_current?.Version ?? QuakeStream.Web.Services.Mail.ReleaseNotifier.Identity().Version)}</dd></div>
+            <div><dt>Açık kalma süresi</dt><dd>@RuntimeHistory.Format(DateTimeOffset.UtcNow - Runtime.StartedAt) <span class="adm-muted">(@Local(Runtime.StartedAt) açıldı)</span></dd></div>
+        </dl>
+        <dl>
+            <div><dt>Son kapalı kalma</dt><dd>@RuntimeHistory.Format(_current?.Down)</dd></div>
+            <div><dt>Son 30 günde toplam kapalı</dt><dd>@RuntimeHistory.Format(_down30)</dd></div>
+            <div><dt>Son 30 günde açılış</dt><dd>@_starts30 <span class="adm-muted">(@_deploys30 deploy)</span></dd></div>
+        </dl>
+    </div>
+    @if (Runtime.Starts.Count > 1)
+    {
+        <details class="adm-runtime-log">
+            <summary>Son açılışlar</summary>
+            <table class="adm-table">
+                <thead><tr><th>Açılış (TSİ)</th><th>Neden</th><th>Kapalı kaldı</th><th>Önceki kapanış</th></tr></thead>
+                <tbody>
+                    @foreach (var run in Runtime.Starts.Take(15))
+                    {
+                        <tr>
+                            <td class="adm-nowrap adm-cell-wide">@Local(run.At)</td>
+                            <td data-label="Neden">@(run.NewBuild ? "Yeni sürüm (deploy)" : "Yeniden başlama")</td>
+                            <td data-label="Kapalı kaldı">@RuntimeHistory.Format(run.Down)</td>
+                            <td data-label="Önceki kapanış">@(run.CleanStop switch { true => "Düzgün", false => "Beklenmedik", null => "–" })</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+    <p class="adm-muted adm-meter-note">Kapalı kalma, bir önceki çalışmanın son sinyalinden (dakikada bir kaydedilir) bu açılışa kadar geçen süredir. IIS siteyi boşta durdurduysa bu süre de sayılır.</p>
 </section>
 
 <section class="adm-card adm-usage">
@@ -104,6 +147,9 @@
     private StorageUsage.Snapshot? _usage;
     private IReadOnlyList<LogEntry> _recentErrors = [];
     private IReadOnlyList<Earthquake> _recentQuakes = [];
+    private RuntimeHistory.Start? _current;
+    private TimeSpan _down30;
+    private int _starts30, _deploys30;
     private (string Text, string Css) _health = ("Bilinmiyor", "muted");
 
     internal static string Local(DateTimeOffset t) => QuakeText.ToTurkeyTime(t).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
@@ -136,6 +182,12 @@
         _recentErrors = (await Logs.QueryAsync(LogLevel.Error, null, 1, 5)).Items;
 
         _usage = await Usage.GetAsync();
+
+        _current = Runtime.Starts.FirstOrDefault();
+        var month = Runtime.Starts.Where(x => x.At >= DateTimeOffset.UtcNow.AddDays(-30)).ToList();
+        _starts30 = month.Count;
+        _deploys30 = month.Count(x => x.NewBuild);
+        _down30 = month.Aggregate(TimeSpan.Zero, (sum, x) => sum + (x.Down ?? TimeSpan.Zero));
 
         _health = Services.GetRequiredService<MaintenanceStore>().IsActive(DateTimeOffset.UtcNow) ? ("● Bakım modunda", "warn") : _status switch
         {

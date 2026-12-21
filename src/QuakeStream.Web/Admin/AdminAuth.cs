@@ -13,8 +13,23 @@ public static class AdminAuth
     {
         services.Configure<AdminOptions>(configuration.GetSection("Admin"));
         services.AddSingleton<AdminAccounts>();
+        services.AddSingleton<RuntimeHistory>();
+        services.AddHostedService(sp => sp.GetRequiredService<RuntimeHistory>());
         services.AddCascadingAuthenticationState();
         services.AddAuthorization();
+        // Keep the data protection keys (sign-in and antiforgery cookies) next to the database. IIS app pools
+        // often run without a user profile, where keys live only in memory and every recycle signs admins out;
+        // it also stops parallel test hosts from sharing one key folder.
+        services.AddDataProtection();
+        services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
+            .Configure<QuakeStream.Core.Storage.QuakeDatabase, ILoggerFactory>((o, db, logs) =>
+            {
+                if (db.Path is { } path && Path.GetDirectoryName(path) is { Length: > 0 } dir)
+                {
+                    o.XmlRepository = new Microsoft.AspNetCore.DataProtection.Repositories.FileSystemXmlRepository(
+                        new DirectoryInfo(Path.Combine(dir, "keys")), logs);
+                }
+            });
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
             {

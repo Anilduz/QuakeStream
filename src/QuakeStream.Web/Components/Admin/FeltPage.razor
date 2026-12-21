@@ -46,7 +46,7 @@
                     @foreach (var (count, quake) in _rows)
                     {
                         <tr>
-                            <td>
+                            <td class="adm-cell-wide">
                                 @if (quake is not null)
                                 {
                                     <a href="@L10n.QuakePath(quake, L10n.Tr)#hissettim" target="_blank" rel="noopener">M@(quake.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)) · @quake.Location</a>
@@ -57,9 +57,9 @@
                                     <code>@count.QuakeId</code>
                                 }
                             </td>
-                            <td>@count.Count</td>
-                            <td>@count.Last.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</td>
-                            <td><button type="submit" name="quake" value="@count.QuakeId" class="adm-btn adm-btn-danger adm-btn-sm"
+                            <td data-label="Bildirim">@count.Count</td>
+                            <td data-label="Son bildirim">@count.Last.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</td>
+                            <td class="adm-cell-actions"><button type="submit" name="quake" value="@count.QuakeId" class="adm-btn adm-btn-danger adm-btn-sm"
                                         onclick="return confirm('Bu depremin tüm hissettim bildirimleri silinsin mi?')">Bildirimleri sil</button></td>
                         </tr>
                     }

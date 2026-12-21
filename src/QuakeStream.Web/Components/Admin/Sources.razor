@@ -40,7 +40,7 @@
             <tbody>
                 @foreach (var g in _byProvider)
                 {
-                    <tr><td>@g.Provider</td><td class="num">@g.Count</td><td>@Dashboard.Ago(g.Latest)</td></tr>
+                    <tr><td class="adm-cell-wide">@g.Provider</td><td class="num" data-label="Kayıt">@g.Count</td><td data-label="En yeni">@Dashboard.Ago(g.Latest)</td></tr>
                 }
             </tbody>
         </table>
@@ -49,7 +49,7 @@
             <tbody>
                 @foreach (var c in _byCountry)
                 {
-                    <tr><td>@QuakeStream.Core.Querying.Countries.Name(c.Code)</td><td class="num">@c.Count</td></tr>
+                    <tr><td class="adm-cell-wide">@QuakeStream.Core.Querying.Countries.Name(c.Code)</td><td class="num" data-label="Kayıt">@c.Count</td></tr>
                 }
             </tbody>
         </table>

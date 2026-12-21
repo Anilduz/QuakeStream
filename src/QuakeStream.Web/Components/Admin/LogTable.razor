@@ -40,9 +40,9 @@ else
                 @foreach (var e in _page.Items)
                 {
                     <tr>
-                        <td class="adm-nowrap"><time datetime="@e.At.ToString("O")">@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(e.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</time></td>
-                        <td><span class="adm-badge adm-badge-@e.Level.ToString().ToLowerInvariant()">@LevelLabel(e.Level)</span></td>
-                        <td>
+                        <td class="adm-nowrap adm-cell-time"><time datetime="@e.At.ToString("O")">@QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(e.At).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)</time></td>
+                        <td class="adm-cell-level"><span class="adm-badge adm-badge-@e.Level.ToString().ToLowerInvariant()">@LevelLabel(e.Level)</span></td>
+                        <td class="adm-cell-wide">
                             <div class="adm-log-msg">@e.Message</div>
                             <div class="adm-log-meta">@e.Category@(e.Path is null ? "" : $" · {e.Path}")</div>
                             @if (e.Exception is not null)

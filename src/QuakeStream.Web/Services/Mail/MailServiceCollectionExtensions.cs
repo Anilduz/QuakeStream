@@ -13,6 +13,8 @@ public static class MailServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<EmailAlertDispatcher>());
         services.AddSingleton<SourceOutageMonitor>();
         services.AddHostedService(sp => sp.GetRequiredService<SourceOutageMonitor>());
+        services.AddSingleton<ReleaseNotifier>();
+        services.AddHostedService(sp => sp.GetRequiredService<ReleaseNotifier>());
         return services;
     }
 
