@@ -110,7 +110,6 @@ await QuakeStream.Web.Admin.SqliteImport.RunAsync(app.Services);
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
 await app.Services.GetRequiredService<QuakeStream.Web.Admin.SiteDomain>().LoadAsync();
 await app.Services.GetRequiredService<QuakeStream.Web.Admin.Turnstile>().LoadAsync();
-await app.Services.GetRequiredService<QuakeStream.Web.Admin.AdminOrder>().LoadAsync();
 await app.Services.GetRequiredService<PushStore>().LoadAsync();
 await app.Services.GetRequiredService<SocialStore>().LoadAsync();
 await app.Services.LoadMailAlertsAsync();
@@ -174,30 +173,6 @@ app.MapStaticAssets();
 app.MapGet("/cms/bakim/onizleme", async (MaintenanceStore store, string? lang) =>
         Results.Content(MaintenanceMiddleware.Page(await store.LoadAsync(), lang == "en"), "text/html; charset=utf-8"))
     .RequireAuthorization()
-    .ExcludeFromDescription();
-
-// Drag and drop order of the panel's menus and cards (form post, so the antiforgery token is checked).
-app.MapPost("/cms/sira", async (HttpContext http, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,
-        QuakeStream.Web.Admin.AdminOrder order, CancellationToken ct) =>
-    {
-        if (!await antiforgery.IsRequestValidAsync(http) || !http.Request.HasFormContentType)
-        {
-            return Results.BadRequest();
-        }
-
-        var form = await http.Request.ReadFormAsync(ct);
-        string? list = form["list"];
-        string[] keys = form["keys"].Where(k => k is not null).Select(k => k!).ToArray();
-        if (!QuakeStream.Web.Admin.AdminOrder.IsValid(list, keys))
-        {
-            return Results.BadRequest();
-        }
-
-        await order.SaveAsync(list!, keys, ct);
-        return Results.NoContent();
-    })
-    .RequireAuthorization()
-    .DisableAntiforgery() // checked above, so a bad token answers 400 instead of throwing
     .ExcludeFromDescription();
 
 app.MapRazorComponents<App>()

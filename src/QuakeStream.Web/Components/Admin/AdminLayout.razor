@@ -3,7 +3,6 @@
 @layout QuakeStream.Web.Components.Layout.MainLayout
 @inject NavigationManager Nav
 @inject MaintenanceStore Maintenance
-@inject AdminOrder Order
 
 <HeadContent>
     <meta name="robots" content="noindex, nofollow" />
@@ -26,13 +25,10 @@
             @foreach (var group in Menu)
             {
                 <p class="adm-nav-title">@group.Title</p>
-                <div class="adm-sortable" data-order="@group.List" data-order-label="@group.Title menüsü">
-                    @for (var i = 0; i < group.Items.Length; i++)
-                    {
-                        var item = group.Items[i];
-                        <a href="@item.Href" data-key="@item.Href" style="@Order.Style(group.List, item.Href, i)" aria-current="@Current(item.Href, exact: item.Href == "/cms")"><span class="ico" aria-hidden="true">@item.Icon</span>@item.Label@(item.Href == "/cms/bakim" && Maintenance.IsActive(DateTimeOffset.UtcNow) ? " ●" : "")</a>
-                    }
-                </div>
+                @foreach (var item in group.Items)
+                {
+                    <a href="@item.Href" aria-current="@Current(item.Href, exact: item.Href == "/cms")"><span class="ico" aria-hidden="true">@item.Icon</span>@item.Label@(item.Href == "/cms/bakim" && Maintenance.IsActive(DateTimeOffset.UtcNow) ? " ●" : "")</a>
+                }
             }
         </nav>
 
@@ -47,7 +43,6 @@
         <header class="adm-top">
             <label for="adm-menu" class="adm-burger" title="Menü"><span></span><span></span><span></span><b class="sr-only">Menü</b></label>
             <div class="adm-top-title">@(Section)</div>
-            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm adm-reorder" data-reorder-toggle aria-pressed="false" title="Menü ve kartları sürükleyerek sırala">↕ Sırala</button>
             <div class="adm-top-user">
                 <QuakeStream.Web.Components.Shared.ThemeToggle />
                 <span class="adm-avatar" aria-hidden="true">@Initial</span>
@@ -80,11 +75,11 @@
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
     private sealed record NavItem(string Href, string Icon, string Label);
-    private sealed record NavGroup(string List, string Title, NavItem[] Items);
+    private sealed record NavGroup(string Title, NavItem[] Items);
 
     private static readonly NavGroup[] Menu =
     [
-        new("nav-general", "Genel",
+        new("Genel",
         [
             new("/cms", "◧", "Özet"),
             new("/cms/kaynaklar", "⇄", "Veri kaynakları"),
@@ -100,12 +95,12 @@
             new("/cms/guvenlik", "⛨", "Giriş güvenliği"),
             new("/cms/yeniden-baslat", "↻", "Yeniden başlat"),
         ]),
-        new("nav-records", "Kayıtlar",
+        new("Kayıtlar",
         [
             new("/cms/loglar", "≡", "Loglar"),
             new("/cms/hatalar", "⚠", "Hata logları"),
         ]),
-        new("nav-account", "Hesap",
+        new("Hesap",
         [
             new("/cms/sifre", "🔑", "Şifre"),
         ]),
