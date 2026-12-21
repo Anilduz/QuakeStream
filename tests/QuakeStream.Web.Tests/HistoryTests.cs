@@ -186,7 +186,7 @@ public sealed class HistoryTests : IClassFixture<SiteTests.Factory>
         var home = await client.GetStringAsync("/");
         Assert.Contains("href=\"/tarihi-depremler\"", home);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("https://deprem.example.org/fay-hatlari/ana-marmara-fayi", sitemap);
         Assert.Contains("https://deprem.example.org/en/historic-earthquakes/1939-erzincan", sitemap);
         Assert.Contains("https://deprem.example.org/tarihi-depremler", sitemap);

@@ -240,7 +240,7 @@ public sealed class PlacesTests : IClassFixture<PlacesTests.Factory>
         Assert.Contains("href=\"/il/malatya/yesilyurt\"", province);
         Assert.Contains("href=\"/il/malatya/battalgazi\"", province);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("<loc>https://deprem.example.org/il/malatya/yesilyurt</loc>", sitemap);
         Assert.Contains("<loc>https://deprem.example.org/malatya-da-deprem-mi-oldu</loc>", sitemap);
         Assert.Contains("<loc>https://deprem.example.org/az-once-deprem-mi-oldu</loc>", sitemap);
