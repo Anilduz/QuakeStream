@@ -20,5 +20,8 @@ public sealed record QuakeDatabase(string? Path)
         DataSource = Path,
         Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate,
         DefaultTimeout = 15,
+        // A pooled connection can keep a schema snapshot from before another component created its table
+        // (settings at startup, admins later) and then fail with "no such table". Opening a SQLite file is cheap.
+        Pooling = false,
     }.ToString();
 }

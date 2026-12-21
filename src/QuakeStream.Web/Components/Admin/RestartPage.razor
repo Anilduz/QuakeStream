@@ -9,7 +9,8 @@
 
 @if (_started is { } method)
 {
-    <HeadContent><meta http-equiv="refresh" content="12;url=/cms" /></HeadContent>
+    @* Not HeadContent: the admin layout's HeadContent (admin.css) would be replaced. *@
+    <meta http-equiv="refresh" content="12;url=/cms" />
     <div class="adm-page-head"><div><h1>Uygulama yeniden başlatılıyor</h1></div></div>
     <section class="adm-card adm-narrow">
         <p class="adm-alert adm-alert-ok" role="status">

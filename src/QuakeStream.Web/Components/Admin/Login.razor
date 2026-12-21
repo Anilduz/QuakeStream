@@ -12,10 +12,6 @@
 
 <h1>Giriş yap</h1>
 
-@if (Turnstile.Active)
-{
-    <HeadContent><script src="@Turnstile.ScriptUrl" async defer></script></HeadContent>
-}
 
 @if (_storageError)
 {
@@ -59,6 +55,8 @@ else
         @if (Turnstile.Active)
         {
             <div class="cf-turnstile adm-turnstile" data-sitekey="@Turnstile.Current.SiteKey" data-language="tr"></div>
+            @* In the body, not HeadContent: the admin layout's HeadContent carries admin.css and only one wins. *@
+            <script src="@Turnstile.ScriptUrl" async defer></script>
         }
         <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Giriş yap</button>
     </EditForm>

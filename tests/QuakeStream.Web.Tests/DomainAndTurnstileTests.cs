@@ -129,7 +129,9 @@ public sealed partial class DomainAndTurnstileTests : IClassFixture<DomainAndTur
 
         // Keys saved but not yet tested: sign-in works as before and shows no widget.
         await turnstile.SaveAsync(new Turnstile.Settings("site-key-1", "gizli", false, null, null));
-        Assert.DoesNotContain("cf-turnstile", await Client().GetStringAsync("/cms/giris"));
+        var plain = await Client().GetStringAsync("/cms/giris");
+        Assert.DoesNotContain("cf-turnstile", plain);
+        Assert.Matches("admin(\\.[a-z0-9]+)?\\.css", plain);
         Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(Client(), null)).StatusCode);
 
         await turnstile.SaveAsync(turnstile.Current with { Enabled = true });
@@ -138,6 +140,8 @@ public sealed partial class DomainAndTurnstileTests : IClassFixture<DomainAndTur
             var page = await Client().GetStringAsync("/cms/giris");
             Assert.Contains("data-sitekey=\"site-key-1\"", page);
             Assert.Contains("challenges.cloudflare.com/turnstile", page);
+            // The widget script must not replace the admin layout's stylesheet.
+            Assert.Matches("admin(\\.[a-z0-9]+)?\\.css", page);
 
             var missing = await LoginAsync(Client(), null);
             Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
