@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core;
 using QuakeStream.Core.Storage;
 
@@ -16,7 +16,11 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
     /// <summary>Upper bound per event, so a flood can't fill the disk.</summary>
     public const int MaxPerQuake = 50_000;
 
-    public bool IsAvailable => database.ConnectionString is not null;
+    public bool IsAvailable => database.IsEnabled;
+
+    // Every event page reads its reports; keep them briefly in memory and drop them when a report changes.
+    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(2);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset At, List<(FeltCell, int)> Rows)> _cache = new(StringComparer.Ordinal);
 
     /// <summary>Saves a report; false when the event already has <see cref="MaxPerQuake"/> reports.</summary>
     public async Task<bool> AddAsync(string quakeId, FeltCell cell, int mmi, CancellationToken ct = default)
@@ -25,16 +29,18 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
         await using var cmd = c.CreateCommand();
         cmd.CommandText = """
             INSERT INTO felt_reports (quake_id, cell_lat, cell_lon, mmi, created_at)
-            SELECT $quake, $lat, $lon, $mmi, $at
-            WHERE (SELECT COUNT(*) FROM felt_reports WHERE quake_id = $quake) < $max
+            SELECT @quake, @lat, @lon, @mmi, @at
+            WHERE (SELECT COUNT(*) FROM felt_reports WHERE quake_id = @quake) < @max
             """;
-        cmd.Parameters.AddWithValue("$quake", quakeId);
-        cmd.Parameters.AddWithValue("$lat", cell.LatTenths);
-        cmd.Parameters.AddWithValue("$lon", cell.LonTenths);
-        cmd.Parameters.AddWithValue("$mmi", mmi);
-        cmd.Parameters.AddWithValue("$at", time.GetUtcNow().ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue("$max", MaxPerQuake);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        cmd.Param("quake", quakeId);
+        cmd.Param("lat", cell.LatTenths);
+        cmd.Param("lon", cell.LonTenths);
+        cmd.Param("mmi", mmi);
+        cmd.Param("at", time.GetUtcNow().ToUnixTimeMilliseconds());
+        cmd.Param("max", MaxPerQuake);
+        var added = await cmd.ExecuteNonQueryAsync(ct) > 0;
+        _cache.TryRemove(quakeId, out _);
+        return added;
     }
 
     public async Task<List<(FeltCell Cell, int Mmi)>> ReportsAsync(string quakeId, CancellationToken ct = default)
@@ -45,16 +51,28 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
             return list;
         }
 
+        var now = time.GetUtcNow();
+        if (_cache.TryGetValue(quakeId, out var hit) && now - hit.At < CacheFor)
+        {
+            return [.. hit.Rows];
+        }
+
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT cell_lat, cell_lon, mmi FROM felt_reports WHERE quake_id = $quake";
-        cmd.Parameters.AddWithValue("$quake", quakeId);
+        cmd.CommandText = "SELECT cell_lat, cell_lon, mmi FROM felt_reports WHERE quake_id = @quake";
+        cmd.Param("quake", quakeId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            list.Add((new FeltCell(r.GetInt32(0), r.GetInt32(1)), r.GetInt32(2)));
+            list.Add((new FeltCell(r.Int(0), r.Int(1)), r.Int(2)));
         }
 
+        if (_cache.Count > 2000)
+        {
+            _cache.Clear();
+        }
+
+        _cache[quakeId] = (now, [.. list]);
         return list;
     }
 
@@ -65,7 +83,7 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
         {
             return FeltSummary.Build(q, await ReportsAsync(q.Id, ct));
         }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Felt reports could not be read");
             return FeltSummary.Empty;
@@ -82,12 +100,12 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
 
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT quake_id, COUNT(*), MAX(created_at) FROM felt_reports GROUP BY quake_id ORDER BY MAX(created_at) DESC LIMIT $limit";
-        cmd.Parameters.AddWithValue("$limit", limit);
+        cmd.CommandText = "SELECT quake_id, COUNT(*), MAX(created_at) FROM felt_reports GROUP BY quake_id ORDER BY MAX(created_at) DESC" + database.Page("limit");
+        cmd.Param("limit", limit);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            list.Add(new FeltQuakeCount(r.GetString(0), r.GetInt32(1), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2))));
+            list.Add(new FeltQuakeCount(r.GetString(0), r.Int(1), DateTimeOffset.FromUnixTimeMilliseconds(r.Long(2))));
         }
 
         return list;
@@ -97,8 +115,9 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM felt_reports WHERE quake_id = $quake";
-        cmd.Parameters.AddWithValue("$quake", quakeId);
+        cmd.CommandText = "DELETE FROM felt_reports WHERE quake_id = @quake";
+        cmd.Param("quake", quakeId);
+        _cache.TryRemove(quakeId, out _);
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -112,39 +131,26 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
 
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM felt_reports WHERE created_at < $before";
-        cmd.Parameters.AddWithValue("$before", (time.GetUtcNow() - FeltRules.KeepFor).ToUnixTimeMilliseconds());
+        cmd.CommandText = "DELETE FROM felt_reports WHERE created_at < @before";
+        cmd.Param("before", (time.GetUtcNow() - FeltRules.KeepFor).ToUnixTimeMilliseconds());
+        _cache.Clear();
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    private async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        if (database.ConnectionString is not { } cs)
-        {
-            throw new InvalidOperationException("Storage is off.");
-        }
-
-        var dir = Path.GetDirectoryName(Path.GetFullPath(database.Path!));
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        var c = new SqliteConnection(cs);
-        await c.OpenAsync(ct);
+        var c = await database.OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS felt_reports (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                quake_id   TEXT NOT NULL,
-                cell_lat   INTEGER NOT NULL,
-                cell_lon   INTEGER NOT NULL,
-                mmi        INTEGER NOT NULL,
-                created_at INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS ix_felt_quake ON felt_reports (quake_id);
-            CREATE INDEX IF NOT EXISTS ix_felt_created ON felt_reports (created_at);
-            """;
+        cmd.CommandText = database.CreateTable("felt_reports", """
+                id         {id},
+                quake_id   {key} NOT NULL,
+                cell_lat   {int} NOT NULL,
+                cell_lon   {int} NOT NULL,
+                mmi        {int} NOT NULL,
+                created_at {int} NOT NULL
+            """)
+            + database.CreateIndex("ix_felt_quake", "felt_reports", "quake_id")
+            + database.CreateIndex("ix_felt_created", "felt_reports", "created_at");
         await cmd.ExecuteNonQueryAsync(ct);
         return c;
     }
@@ -169,7 +175,7 @@ public sealed class FeltCleanup(FeltStore store, ILogger<FeltCleanup> logger) : 
                         logger.LogInformation("Deleted {Count} felt reports older than 90 days", n);
                     }
                 }
-                catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
                 {
                     logger.LogWarning(ex, "Old felt reports could not be deleted");
                 }

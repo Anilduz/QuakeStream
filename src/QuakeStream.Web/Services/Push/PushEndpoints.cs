@@ -22,7 +22,7 @@ public static class PushEndpoints
     /// </summary>
     public static bool IsPushService(string? endpoint)
     {
-        if (endpoint is null || endpoint.Length > 1024 || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        if (endpoint is null || endpoint.Length > PushStore.MaxEndpointLength || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo))
         {
             return false;

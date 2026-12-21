@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Services;
@@ -49,7 +49,10 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     private string? _lastError;
     private volatile bool _migrated;
 
-    public bool IsAvailable => database.ConnectionString is not null;
+    /// <summary>Longest push endpoint URL accepted (the SQL Server key column holds 900 ASCII characters).</summary>
+    public const int MaxEndpointLength = 900;
+
+    public bool IsAvailable => database.IsEnabled;
 
     public PushSettings Settings { get; private set; } = new();
 
@@ -71,7 +74,7 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
                 await SettingsTable.SaveAsync(database, "push.vapid", _keys, ct);
             }
         }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Push settings could not be loaded; push notifications are off");
             _keys = null;
@@ -91,8 +94,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
         await using var c = await OpenAsync(ct);
         await using (var count = c.CreateCommand())
         {
-            count.CommandText = "SELECT COUNT(*) FROM push_subscriptions WHERE endpoint <> $endpoint";
-            count.Parameters.AddWithValue("$endpoint", s.Endpoint);
+            count.CommandText = "SELECT COUNT(*) FROM push_subscriptions WHERE endpoint <> @endpoint";
+            count.Param("endpoint", s.Endpoint);
             if (Convert.ToInt32(await count.ExecuteScalarAsync(ct)) >= MaxSubscriptions)
             {
                 return false;
@@ -100,21 +103,19 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
         }
 
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO push_subscriptions (endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at, failures, provinces)
-            VALUES ($endpoint, $p256dh, $auth, $min, $region, $province, $lang, $consent, 0, $provinces)
-            ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, min_magnitude = excluded.min_magnitude,
-                region = excluded.region, province = excluded.province, lang = excluded.lang, failures = 0, provinces = excluded.provinces
-            """;
-        cmd.Parameters.AddWithValue("$endpoint", s.Endpoint);
-        cmd.Parameters.AddWithValue("$p256dh", s.P256dh);
-        cmd.Parameters.AddWithValue("$auth", s.Auth);
-        cmd.Parameters.AddWithValue("$min", s.MinMagnitude);
-        cmd.Parameters.AddWithValue("$region", s.Region);
-        cmd.Parameters.AddWithValue("$province", (object?)s.Province ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$lang", s.Lang);
-        cmd.Parameters.AddWithValue("$consent", s.ConsentAt.ToUnixTimeMilliseconds());
-        cmd.Parameters.AddWithValue("$provinces", (object?)AlertFilter.Join(s.Provinces) ?? DBNull.Value);
+        cmd.CommandText = database.Upsert("push_subscriptions", ["endpoint"],
+            ["p256dh", "auth", "min_magnitude", "region", "province", "lang", "consent_at", "failures", "provinces"],
+            ["p256dh", "auth", "min_magnitude", "region", "province", "lang", "failures", "provinces"]);
+        cmd.Param("endpoint", s.Endpoint);
+        cmd.Param("p256dh", s.P256dh);
+        cmd.Param("auth", s.Auth);
+        cmd.Param("min_magnitude", s.MinMagnitude);
+        cmd.Param("region", s.Region);
+        cmd.Param("province", (object?)s.Province ?? DBNull.Value);
+        cmd.Param("lang", s.Lang);
+        cmd.Param("consent_at", s.ConsentAt.ToUnixTimeMilliseconds());
+        cmd.Param("failures", 0);
+        cmd.Param("provinces", (object?)AlertFilter.Join(s.Provinces) ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
         return true;
     }
@@ -123,8 +124,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = Select + " WHERE endpoint = $endpoint";
-        cmd.Parameters.AddWithValue("$endpoint", endpoint);
+        cmd.CommandText = Select + " WHERE endpoint = @endpoint";
+        cmd.Param("endpoint", endpoint);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
@@ -133,8 +134,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM push_subscriptions WHERE endpoint = $endpoint";
-        cmd.Parameters.AddWithValue("$endpoint", endpoint);
+        cmd.CommandText = "DELETE FROM push_subscriptions WHERE endpoint = @endpoint";
+        cmd.Param("endpoint", endpoint);
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
@@ -143,8 +144,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = Select + " WHERE min_magnitude <= $mag";
-        cmd.Parameters.AddWithValue("$mag", magnitude);
+        cmd.CommandText = Select + " WHERE min_magnitude <= @mag";
+        cmd.Param("mag", magnitude);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<PushSubscription>();
         while (await r.ReadAsync(ct))
@@ -160,8 +161,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE push_subscriptions SET failures = failures + 1 WHERE endpoint = $endpoint; DELETE FROM push_subscriptions WHERE endpoint = $endpoint AND failures >= 5";
-        cmd.Parameters.AddWithValue("$endpoint", endpoint);
+        cmd.CommandText = "UPDATE push_subscriptions SET failures = failures + 1 WHERE endpoint = @endpoint; DELETE FROM push_subscriptions WHERE endpoint = @endpoint AND failures >= 5";
+        cmd.Param("endpoint", endpoint);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -169,8 +170,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
     {
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE push_subscriptions SET failures = 0 WHERE endpoint = $endpoint AND failures > 0";
-        cmd.Parameters.AddWithValue("$endpoint", endpoint);
+        cmd.CommandText = "UPDATE push_subscriptions SET failures = 0 WHERE endpoint = @endpoint AND failures > 0";
+        cmd.Param("endpoint", endpoint);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -202,7 +203,7 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
-                var n = r.GetInt32(1);
+                var n = r.Int(1);
                 total += n;
                 switch (r.GetString(0))
                 {
@@ -221,54 +222,32 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
 
     private const string Select = "SELECT endpoint, p256dh, auth, min_magnitude, region, province, lang, consent_at, provinces FROM push_subscriptions";
 
-    private static PushSubscription Read(SqliteDataReader r) => new(
-        r.GetString(0), r.GetString(1), r.GetString(2), r.GetDouble(3), r.GetString(4),
-        r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(7)),
+    private static PushSubscription Read(DbDataReader r) => new(
+        r.GetString(0), r.GetString(1), r.GetString(2), r.Double(3), r.GetString(4),
+        r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), DateTimeOffset.FromUnixTimeMilliseconds(r.Long(7)),
         r.IsDBNull(8) ? null : AlertFilter.Split(r.GetString(8)));
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    private async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        if (database.ConnectionString is not { } cs)
-        {
-            throw new InvalidOperationException("Storage is off.");
-        }
-
-        var dir = Path.GetDirectoryName(Path.GetFullPath(database.Path!));
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        var c = new SqliteConnection(cs);
-        await c.OpenAsync(ct);
+        var c = await database.OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS push_subscriptions (
-                endpoint      TEXT PRIMARY KEY,
-                p256dh        TEXT NOT NULL,
-                auth          TEXT NOT NULL,
-                min_magnitude REAL NOT NULL,
-                region        TEXT NOT NULL,
-                province      TEXT NULL,
-                lang          TEXT NOT NULL,
-                consent_at    INTEGER NOT NULL,
-                failures      INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE INDEX IF NOT EXISTS ix_push_min ON push_subscriptions (min_magnitude);
-            """;
+        cmd.CommandText = database.CreateTable("push_subscriptions", """
+                endpoint      {url} PRIMARY KEY,
+                p256dh        {key} NOT NULL,
+                auth          {key} NOT NULL,
+                min_magnitude {real} NOT NULL,
+                region        {key} NOT NULL,
+                province      {key} NULL,
+                lang          {key} NOT NULL,
+                consent_at    {int} NOT NULL,
+                failures      {int} NOT NULL DEFAULT 0
+            """)
+            + database.CreateIndex("ix_push_min", "push_subscriptions", "min_magnitude");
         await cmd.ExecuteNonQueryAsync(ct);
         if (!_migrated)
         {
             // Several provinces per subscription: tables created before this column get it added in place.
-            await using var columns = c.CreateCommand();
-            columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('push_subscriptions') WHERE name = 'provinces'";
-            if (Convert.ToInt32(await columns.ExecuteScalarAsync(ct)) == 0)
-            {
-                await using var alter = c.CreateCommand();
-                alter.CommandText = "ALTER TABLE push_subscriptions ADD COLUMN provinces TEXT NULL";
-                await alter.ExecuteNonQueryAsync(ct);
-            }
-
+            await database.AddColumnIfMissingAsync(c, "push_subscriptions", "provinces", "{text} NULL", ct);
             _migrated = true;
         }
 

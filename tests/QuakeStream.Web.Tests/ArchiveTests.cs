@@ -31,7 +31,7 @@ public sealed partial class ArchiveTests : IClassFixture<ArchiveTests.Factory>
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder
                 .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseSetting("Storage:Path", Path.Combine(_dir, "test.db"))
+                .UseTestDatabase(_dir)
                 .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)
@@ -165,12 +165,11 @@ public sealed partial class ArchiveTests : IClassFixture<ArchiveTests.Factory>
         await archive.ArchiveAsync(old);
 
         // Prune the history row, whatever the retention policy: the archive keeps its own copy.
-        await using (var c = new Microsoft.Data.Sqlite.SqliteConnection(_factory.Services.GetRequiredService<QuakeDatabase>().ConnectionString))
+        await using (var c = await _factory.Services.GetRequiredService<QuakeDatabase>().OpenAsync())
         {
-            await c.OpenAsync();
             await using var cmd = c.CreateCommand();
-            cmd.CommandText = "DELETE FROM quakes WHERE occurred_at < $cutoff";
-            cmd.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-30).ToUnixTimeMilliseconds());
+            cmd.CommandText = "DELETE FROM quakes WHERE occurred_at < @cutoff";
+            cmd.Param("cutoff", DateTimeOffset.UtcNow.AddDays(-30).ToUnixTimeMilliseconds());
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
         }
 

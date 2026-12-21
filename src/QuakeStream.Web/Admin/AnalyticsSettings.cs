@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -72,20 +72,11 @@ public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfigura
         await _gate.WaitAsync(ct);
         try
         {
-            if (_state is null && database.ConnectionString is { } cs && database.Path is { } path && File.Exists(path))
+            if (_state is null && database.MayHaveData)
             {
                 try
                 {
-                    await using var c = new SqliteConnection(cs);
-                    await c.OpenAsync(ct);
-                    await EnsureTableAsync(c, ct);
-                    await using var cmd = c.CreateCommand();
-                    cmd.CommandText = "SELECT value FROM settings WHERE key = $key";
-                    cmd.Parameters.AddWithValue("$key", Key);
-                    if (await cmd.ExecuteScalarAsync(ct) is string json)
-                    {
-                        _state = JsonSerializer.Deserialize<AnalyticsState>(json);
-                    }
+                    _state = await SettingsTable.LoadAsync<AnalyticsState>(database, Key, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -109,25 +100,11 @@ public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfigura
         {
             _state = state;
             MemoryOnly = true;
-            if (database.ConnectionString is { } cs)
+            if (database.IsEnabled)
             {
                 try
                 {
-                    var dir = Path.GetDirectoryName(Path.GetFullPath(database.Path!));
-                    if (!string.IsNullOrEmpty(dir))
-                    {
-                        Directory.CreateDirectory(dir);
-                    }
-
-                    await using var c = new SqliteConnection(cs);
-                    await c.OpenAsync(ct);
-                    await EnsureTableAsync(c, ct);
-                    await using var cmd = c.CreateCommand();
-                    cmd.CommandText = "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
-                    cmd.Parameters.AddWithValue("$key", Key);
-                    cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(state));
-                    await cmd.ExecuteNonQueryAsync(ct);
-                    MemoryOnly = false;
+                    MemoryOnly = !await SettingsTable.SaveAsync(database, Key, state, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -141,13 +118,6 @@ public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfigura
         {
             _gate.Release();
         }
-    }
-
-    private static async Task EnsureTableAsync(SqliteConnection c, CancellationToken ct)
-    {
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)";
-        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Analytics settings changed (GTM {GtmId}) by {User}")]

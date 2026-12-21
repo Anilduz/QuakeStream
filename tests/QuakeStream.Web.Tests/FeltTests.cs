@@ -31,7 +31,7 @@ public sealed partial class FeltTests : IClassFixture<FeltTests.Factory>
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder
                 .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseSetting("Storage:Path", Path.Combine(_dir, "test.db"))
+                .UseTestDatabase(_dir)
                 .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)
@@ -90,16 +90,15 @@ public sealed partial class FeltTests : IClassFixture<FeltTests.Factory>
     private async Task<List<(int Lat, int Lon, int Mmi)>> RowsAsync(string quakeId)
     {
         var db = _factory.Services.GetRequiredService<QuakeDatabase>();
-        await using var c = new SqliteConnection(db.ConnectionString);
-        await c.OpenAsync();
+        await using var c = await db.OpenAsync();
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT cell_lat, cell_lon, mmi FROM felt_reports WHERE quake_id = $q";
-        cmd.Parameters.AddWithValue("$q", quakeId);
+        cmd.CommandText = "SELECT cell_lat, cell_lon, mmi FROM felt_reports WHERE quake_id = @q";
+        cmd.Param("q", quakeId);
         await using var r = await cmd.ExecuteReaderAsync();
         var list = new List<(int, int, int)>();
         while (await r.ReadAsync())
         {
-            list.Add((r.GetInt32(0), r.GetInt32(1), r.GetInt32(2)));
+            list.Add((r.Int(0), r.Int(1), r.Int(2)));
         }
 
         return list;
@@ -153,10 +152,11 @@ public sealed partial class FeltTests : IClassFixture<FeltTests.Factory>
 
         // The table has no column that could hold an exact position, an address or a browser.
         var db = _factory.Services.GetRequiredService<QuakeDatabase>();
-        await using var c = new SqliteConnection(db.ConnectionString);
-        await c.OpenAsync();
+        await using var c = await db.OpenAsync();
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT name FROM pragma_table_info('felt_reports')";
+        cmd.CommandText = db.IsSqlServer
+            ? "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'felt_reports')"
+            : "SELECT name FROM pragma_table_info('felt_reports')";
         var columns = new List<string>();
         await using (var r = await cmd.ExecuteReaderAsync())
         {

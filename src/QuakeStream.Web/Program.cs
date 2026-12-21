@@ -104,6 +104,9 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompress
 
 var app = builder.Build();
 
+// Moving to SQL Server: copy the old SQLite file over once, before anything reads settings.
+await QuakeStream.Web.Admin.SqliteImport.RunAsync(app.Services);
+
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
 await app.Services.GetRequiredService<QuakeStream.Web.Admin.SiteDomain>().LoadAsync();
 await app.Services.GetRequiredService<QuakeStream.Web.Admin.Turnstile>().LoadAsync();

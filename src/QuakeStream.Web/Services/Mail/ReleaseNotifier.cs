@@ -51,7 +51,7 @@ public sealed partial class ReleaseNotifier(
     public async Task<bool> NotifyAsync(CancellationToken ct = default)
     {
         var to = settings.Current.AdminAddress;
-        if (database.ConnectionString is null || !sender.IsConfigured || !MailAddresses.IsValid(to))
+        if (!database.IsEnabled || !sender.IsConfigured || !MailAddresses.IsValid(to))
         {
             return false;
         }

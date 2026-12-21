@@ -28,7 +28,7 @@ public sealed partial class AdminAndLanguageTests : IClassFixture<AdminAndLangua
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder
                 .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseSetting("Storage:Path", Path.Combine(_dir, "test.db"))
+                .UseTestDatabase(_dir)
                 .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)

@@ -60,7 +60,7 @@ public sealed partial class RuntimeHistory(QuakeDatabase database, ILogger<Runti
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (database.ConnectionString is null) return;
+        if (!database.IsEnabled) return;
         try
         {
             await RecordStartAsync(stoppingToken);

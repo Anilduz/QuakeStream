@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -31,33 +31,20 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
     /// <summary>Why the account from configuration was not created, shown on the sign-in page.</summary>
     public string? SeedProblem { get; private set; }
 
-    public bool IsAvailable => database.ConnectionString is not null;
+    public bool IsAvailable => database.IsEnabled;
 
     public enum LoginResult { Ok, Invalid, LockedOut, Unavailable }
 
     public async Task EnsureAsync(CancellationToken ct = default)
     {
-        if (_initialized || database.ConnectionString is null)
+        if (_initialized || !database.IsEnabled)
         {
             return;
         }
 
-        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(database.Path!));
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS admins (
-                username      TEXT PRIMARY KEY COLLATE NOCASE,
-                password_hash TEXT NOT NULL,
-                stamp         TEXT NOT NULL,
-                created_at    INTEGER NOT NULL,
-                last_login_at INTEGER NULL);
-            """;
+        cmd.CommandText = Schema(database);
         await cmd.ExecuteNonQueryAsync(ct);
 
         cmd.CommandText = "SELECT COUNT(*) FROM admins";
@@ -110,8 +97,8 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
         await EnsureAsync(ct);
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT password_hash, stamp FROM admins WHERE username = $u";
-        cmd.Parameters.AddWithValue("$u", username);
+        cmd.CommandText = "SELECT password_hash, stamp FROM admins WHERE username = @u";
+        cmd.Param("u", username);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var found = await r.ReadAsync(ct);
         var hash = found ? r.GetString(0) : _hasher.HashPassword(username, "timing-equaliser"); // same work for unknown users
@@ -129,8 +116,8 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
         }
 
         _failures.TryRemove(username, out _);
-        cmd.CommandText = "UPDATE admins SET last_login_at = $at WHERE username = $u";
-        cmd.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.CommandText = "UPDATE admins SET last_login_at = @at WHERE username = @u";
+        cmd.Param("at", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         await cmd.ExecuteNonQueryAsync(ct);
         LogLoggedIn(username);
         return (LoginResult.Ok, stamp);
@@ -146,8 +133,8 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
 
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT stamp FROM admins WHERE username = $u";
-        cmd.Parameters.AddWithValue("$u", username);
+        cmd.CommandText = "SELECT stamp FROM admins WHERE username = @u";
+        cmd.Param("u", username);
         return await cmd.ExecuteScalarAsync(ct) is string current && current == stamp;
     }
 
@@ -167,32 +154,35 @@ public sealed partial class AdminAccounts(QuakeDatabase database, Microsoft.Exte
         var stamp = Guid.NewGuid().ToString("N");
         await using var c = await OpenAsync(ct);
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE admins SET password_hash = $h, stamp = $s WHERE username = $u";
-        cmd.Parameters.AddWithValue("$h", _hasher.HashPassword(username, next));
-        cmd.Parameters.AddWithValue("$s", stamp);
-        cmd.Parameters.AddWithValue("$u", username);
+        cmd.CommandText = "UPDATE admins SET password_hash = @h, stamp = @s WHERE username = @u";
+        cmd.Param("h", _hasher.HashPassword(username, next));
+        cmd.Param("s", stamp);
+        cmd.Param("u", username);
         await cmd.ExecuteNonQueryAsync(ct);
         LogPasswordChanged(username);
         return stamp;
     }
 
-    private async Task InsertAsync(SqliteConnection c, string username, string password, CancellationToken ct)
+    private async Task InsertAsync(DbConnection c, string username, string password, CancellationToken ct)
     {
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO admins (username, password_hash, stamp, created_at) VALUES ($u, $h, $s, $t)";
-        cmd.Parameters.AddWithValue("$u", username);
-        cmd.Parameters.AddWithValue("$h", _hasher.HashPassword(username, password));
-        cmd.Parameters.AddWithValue("$s", Guid.NewGuid().ToString("N"));
-        cmd.Parameters.AddWithValue("$t", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.CommandText = "INSERT INTO admins (username, password_hash, stamp, created_at) VALUES (@u, @h, @s, @t)";
+        cmd.Param("u", username);
+        cmd.Param("h", _hasher.HashPassword(username, password));
+        cmd.Param("s", Guid.NewGuid().ToString("N"));
+        cmd.Param("t", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
-    {
-        var c = new SqliteConnection(database.ConnectionString);
-        await c.OpenAsync(ct);
-        return c;
-    }
+    private Task<DbConnection> OpenAsync(CancellationToken ct) => database.OpenAsync(ct);
+
+    internal static string Schema(QuakeDatabase database) => database.CreateTable("admins", """
+            username      {key} {nocase} PRIMARY KEY,
+            password_hash {text} NOT NULL,
+            stamp         {key} NOT NULL,
+            created_at    {int} NOT NULL,
+            last_login_at {int} NULL
+        """);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin account {Username} created from configuration")]
     private partial void LogSeeded(string username);

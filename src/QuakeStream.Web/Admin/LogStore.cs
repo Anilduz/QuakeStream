@@ -1,5 +1,5 @@
 using System.Threading.Channels;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -16,7 +16,7 @@ public sealed class LogStore : IAsyncDisposable
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     private const int MemoryCapacity = 2_000;
 
-    private readonly string? _connectionString;
+    private readonly QuakeDatabase _database;
     private readonly Channel<LogEntry> _queue = Channel.CreateBounded<LogEntry>(new BoundedChannelOptions(10_000) { FullMode = BoundedChannelFullMode.DropOldest });
     private readonly LinkedList<LogEntry> _memory = new();
     private readonly Lock _gate = new();
@@ -26,11 +26,11 @@ public sealed class LogStore : IAsyncDisposable
 
     public LogStore(QuakeDatabase database)
     {
-        _connectionString = database.ConnectionString;
+        _database = database;
         _writer = Task.Run(WriteLoopAsync);
     }
 
-    public bool IsPersistent => _connectionString is not null && _dbReady;
+    public bool IsPersistent => _database.IsEnabled && _dbReady;
 
     public void Add(DateTimeOffset at, LogLevel level, string category, string message, Exception? exception, string? path)
     {
@@ -58,7 +58,7 @@ public sealed class LogStore : IAsyncDisposable
             {
                 return await QueryDbAsync(minLevel, search, page, pageSize, ct);
             }
-            catch (SqliteException)
+            catch (DbException)
             {
                 // Fall back to memory below.
             }
@@ -81,12 +81,12 @@ public sealed class LogStore : IAsyncDisposable
             {
                 await using var c = await OpenAsync(ct);
                 await using var cmd = c.CreateCommand();
-                cmd.CommandText = "SELECT COUNT(*) FROM logs WHERE level >= $level AND at >= $since";
-                cmd.Parameters.AddWithValue("$level", (int)minLevel);
-                cmd.Parameters.AddWithValue("$since", since.ToUnixTimeMilliseconds());
+                cmd.CommandText = "SELECT COUNT(*) FROM logs WHERE level >= @level AND at >= @since";
+                cmd.Param("level", (int)minLevel);
+                cmd.Param("since", since.ToUnixTimeMilliseconds());
                 return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
             }
-            catch (SqliteException)
+            catch (DbException)
             {
             }
         }
@@ -118,9 +118,9 @@ public sealed class LogStore : IAsyncDisposable
         {
             await using var c = await OpenAsync(ct);
             await using var cmd = c.CreateCommand();
-            cmd.CommandText = "DELETE FROM logs WHERE level >= $min AND level <= $max";
-            cmd.Parameters.AddWithValue("$min", (int)minLevel);
-            cmd.Parameters.AddWithValue("$max", (int)(maxLevel ?? LogLevel.Critical));
+            cmd.CommandText = "DELETE FROM logs WHERE level >= @min AND level <= @max";
+            cmd.Param("min", (int)minLevel);
+            cmd.Param("max", (int)(maxLevel ?? LogLevel.Critical));
             await cmd.ExecuteNonQueryAsync(ct);
         }
     }
@@ -134,28 +134,28 @@ public sealed class LogStore : IAsyncDisposable
     private async Task<Page> QueryDbAsync(LogLevel minLevel, string? search, int page, int pageSize, CancellationToken ct)
     {
         await using var c = await OpenAsync(ct);
-        var where = "level >= $level" + (string.IsNullOrWhiteSpace(search) ? "" : " AND (message LIKE $q OR category LIKE $q OR exception LIKE $q)");
+        var where = "level >= @level" + (string.IsNullOrWhiteSpace(search) ? "" : " AND (message LIKE @q OR category LIKE @q OR exception LIKE @q)");
         await using var count = c.CreateCommand();
         count.CommandText = $"SELECT COUNT(*) FROM logs WHERE {where}";
         await using var list = c.CreateCommand();
-        list.CommandText = $"SELECT id, at, level, category, message, exception, path FROM logs WHERE {where} ORDER BY at DESC, id DESC LIMIT $take OFFSET $skip";
+        list.CommandText = $"SELECT id, at, level, category, message, exception, path FROM logs WHERE {where} ORDER BY at DESC, id DESC{_database.Page("take", "skip")}";
         foreach (var cmd in new[] { count, list })
         {
-            cmd.Parameters.AddWithValue("$level", (int)minLevel);
+            cmd.Param("level", (int)minLevel);
             if (!string.IsNullOrWhiteSpace(search))
             {
-                cmd.Parameters.AddWithValue("$q", "%" + search.Replace("%", "").Replace("_", "") + "%");
+                cmd.Param("q", "%" + search.Replace("%", "").Replace("_", "") + "%");
             }
         }
 
-        list.Parameters.AddWithValue("$take", pageSize);
-        list.Parameters.AddWithValue("$skip", (page - 1) * pageSize);
+        list.Param("take", pageSize);
+        list.Param("skip", (page - 1) * pageSize);
         var total = Convert.ToInt32(await count.ExecuteScalarAsync(ct));
         var items = new List<LogEntry>();
         await using var r = await list.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            items.Add(new LogEntry(r.GetInt64(0), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(1)), (LogLevel)r.GetInt32(2), r.GetString(3),
+            items.Add(new LogEntry(r.Long(0), DateTimeOffset.FromUnixTimeMilliseconds(r.Long(1)), (LogLevel)r.Int(2), r.GetString(3),
                 r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
         }
 
@@ -164,7 +164,7 @@ public sealed class LogStore : IAsyncDisposable
 
     private async Task WriteLoopAsync()
     {
-        if (_connectionString is null)
+        if (!_database.IsEnabled)
         {
             // Memory only: drain so the channel never fills.
             await foreach (var _ in _queue.Reader.ReadAllAsync())
@@ -190,27 +190,21 @@ public sealed class LogStore : IAsyncDisposable
                 if (!_dbReady)
                 {
                     await using var init = c.CreateCommand();
-                    init.CommandText = """
-                        CREATE TABLE IF NOT EXISTS logs (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, level INTEGER NOT NULL,
-                            category TEXT NOT NULL, message TEXT NOT NULL, exception TEXT NULL, path TEXT NULL);
-                        CREATE INDEX IF NOT EXISTS ix_logs_at ON logs (at DESC);
-                        CREATE INDEX IF NOT EXISTS ix_logs_level_at ON logs (level, at DESC);
-                        """;
+                    init.CommandText = Schema(_database);
                     await init.ExecuteNonQueryAsync();
                     _dbReady = true;
                 }
 
-                await using var tx = (SqliteTransaction)await c.BeginTransactionAsync();
+                await using var tx = await c.BeginTransactionAsync();
                 await using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO logs (at, level, category, message, exception, path) VALUES ($at, $level, $category, $message, $exception, $path)";
-                var pAt = cmd.Parameters.Add("$at", SqliteType.Integer);
-                var pLevel = cmd.Parameters.Add("$level", SqliteType.Integer);
-                var pCategory = cmd.Parameters.Add("$category", SqliteType.Text);
-                var pMessage = cmd.Parameters.Add("$message", SqliteType.Text);
-                var pException = cmd.Parameters.Add("$exception", SqliteType.Text);
-                var pPath = cmd.Parameters.Add("$path", SqliteType.Text);
+                cmd.CommandText = "INSERT INTO logs (at, level, category, message, exception, path) VALUES (@at, @level, @category, @message, @exception, @path)";
+                var pAt = cmd.Param("at");
+                var pLevel = cmd.Param("level");
+                var pCategory = cmd.Param("category");
+                var pMessage = cmd.Param("message");
+                var pException = cmd.Param("exception");
+                var pPath = cmd.Param("path");
                 foreach (var e in batch)
                 {
                     pAt.Value = e.At.ToUnixTimeMilliseconds();
@@ -228,8 +222,8 @@ public sealed class LogStore : IAsyncDisposable
                 {
                     lastCleanup = DateTimeOffset.UtcNow;
                     await using var cleanup = c.CreateCommand();
-                    cleanup.CommandText = "DELETE FROM logs WHERE at < $cutoff";
-                    cleanup.Parameters.AddWithValue("$cutoff", (DateTimeOffset.UtcNow - Retention).ToUnixTimeMilliseconds());
+                    cleanup.CommandText = "DELETE FROM logs WHERE at < @cutoff";
+                    cleanup.Param("cutoff", (DateTimeOffset.UtcNow - Retention).ToUnixTimeMilliseconds());
                     await cleanup.ExecuteNonQueryAsync();
                 }
             }
@@ -242,12 +236,15 @@ public sealed class LogStore : IAsyncDisposable
         }
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
-    {
-        var c = new SqliteConnection(_connectionString);
-        await c.OpenAsync(ct);
-        return c;
-    }
+    private Task<DbConnection> OpenAsync(CancellationToken ct) => _database.OpenAsync(ct);
+
+    internal static string Schema(QuakeDatabase database) =>
+        database.CreateTable("logs", """
+            id {id}, at {int} NOT NULL, level {int} NOT NULL,
+            category {text} NOT NULL, message {text} NOT NULL, exception {text} NULL, path {text} NULL
+            """)
+        + database.CreateIndex("ix_logs_at", "logs", "at DESC")
+        + database.CreateIndex("ix_logs_level_at", "logs", "level, at DESC");
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max] + "…";
 
