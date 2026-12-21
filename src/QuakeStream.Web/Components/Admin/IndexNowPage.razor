@@ -37,7 +37,7 @@
     <form method="post" @formname="indexnow-toggle" @onsubmit="ToggleAsync" class="adm-form">
         <AntiforgeryToken />
         <input type="hidden" name="enabled" value="@(_settings.Enabled ? "0" : "1")" />
-        <div class="adm-actionbar">
+        <div class="adm-inline-actions">
             <button type="submit" class="adm-btn @(_settings.Enabled ? "adm-btn-ghost" : "adm-btn-primary")">@(_settings.Enabled ? "Kapat" : "Aç")</button>
         </div>
     </form>
@@ -45,7 +45,7 @@
         <AntiforgeryToken />
         <input type="hidden" name="all" value="1" />
         <p class="adm-muted">İlk kurulumda ya da uzun bir kesintiden sonra arşivdeki tüm sayfaları (Türkçe ve İngilizce) sıraya alır.</p>
-        <div class="adm-actionbar">
+        <div class="adm-inline-actions">
             <button type="submit" class="adm-btn adm-btn-ghost" disabled="@(!_settings.Enabled)">Tüm arşiv adreslerini gönder</button>
         </div>
     </form>
