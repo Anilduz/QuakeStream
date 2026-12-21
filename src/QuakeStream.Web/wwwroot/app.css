@@ -177,14 +177,34 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
         padding: 8px 0 0; cursor: pointer; min-height: 40px;
     }
     .sheet-handle .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--rule-strong); }
-    .panel header { padding: 4px 18px 6px; }
-    .seismo { margin-top: 8px; }
-    .seismo svg { height: 40px; }
+    /* The handle reads as a button: a pill with a chevron that points where the sheet will go. */
+    .sheet-label {
+        display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+        border: 1px solid var(--rule-strong); background: var(--sheet); color: var(--ink); font-weight: 600; font-size: .78rem;
+    }
+    .panel.open .sheet-label .chev { transform: rotate(180deg); }
+    .sheet-handle:focus-visible { outline: none; }
+    .sheet-handle:focus-visible .sheet-label { outline: 2px solid currentColor; outline-offset: 2px; }
+    /* Open sheet on phones: a compact header so the list gets the room. */
+    .panel { height: 88dvh; }
+    .panel header { padding: 4px 18px 4px; align-items: center; }
+    .panel .brand .logo { width: 26px; height: 26px; }
+    .panel .brand-name { font-size: 1.1rem; }
+    .panel .brand-tag, .panel .state { display: none; }
+    .panel .header-tools .lang, .panel .header-tools button { min-height: 34px; min-width: 34px; padding: 4px 9px; font-size: .78rem; }
+    .panel.open .readout { padding: 2px 18px 6px; border-bottom: 1px solid var(--rule); }
+    .panel.open .readout b { font-size: 1.3rem; }
+    .panel.open .readout small { margin-top: 2px; font-size: .68rem; }
+    .seismo { display: none; }
+    /* One scroll area: the footer links scroll with the list instead of taking a fixed strip. */
+    .panel.open { overflow-y: auto; overscroll-behavior: contain; }
+    .panel .scroll { flex: none; overflow: visible; min-height: auto; }
+    .panel.open .sheet-handle { position: sticky; top: 0; z-index: 2; background: var(--sheet); padding-bottom: 6px; }
     .panel:not(.open) .scroll, .panel:not(.open) footer { visibility: hidden; }
     .leaflet-bottom { bottom: var(--peek); }
     /* Closed sheet: only the handle and a one-line readout, so the map gets the screen. */
     .shell { --peek: calc(96px + env(safe-area-inset-bottom)); }
-    .panel:not(.open) header, .panel:not(.open) .seismo { display: none; }
+    .panel:not(.open) header { display: none; }
     .panel:not(.open) .sheet-handle { min-height: 30px; padding-top: 6px; gap: 4px; }
     .panel:not(.open) .readout { padding: 4px 18px 8px; }
     .panel:not(.open) .readout b { font-size: 1.25rem; }
@@ -292,3 +312,10 @@ body:has(.page) { height: auto; }
 .district-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .district-links .count { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
 .district-links .quiet a { color: var(--ink-2); }
+
+/* Event pages on phones: magnitude above a smaller title, so long names don't squeeze into a narrow column. */
+@media (max-width: 600px) {
+    .quake-card header { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .mag.big { font-size: 2.6rem; padding: 0; border-right: 0; }
+    .page h1 { font-size: 1.5rem; }
+}

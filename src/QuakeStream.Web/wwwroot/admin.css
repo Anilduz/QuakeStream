@@ -212,3 +212,33 @@ html:has(.adm-top) { scroll-padding-top: calc(var(--adm-top) + 16px); }
 .adm-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .adm-check { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 .adm-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Tables become stacked cards on phones: each row is a card, secondary cells show their column name (data-label). */
+@media (max-width: 640px) {
+    .adm-table, .adm-table tbody, .adm-table tr, .adm-table td { display: block; width: 100%; }
+    .adm-table thead { display: none; }
+    .adm-table tr { padding: 12px 14px; border-bottom: 1px solid var(--adm-line); }
+    .adm-table tr:last-child { border-bottom: 0; }
+    .adm-table td { padding: 3px 0; border: 0; text-align: left; }
+    .adm-table td.num { text-align: left; }
+    .adm-table td[data-label] { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+    .adm-table td[data-label]::before { content: attr(data-label); color: var(--adm-muted); font-size: .78rem; flex: none; }
+    .adm-table td.adm-cell-wide[data-label] { display: block; }
+    .adm-table td.adm-cell-wide[data-label]::before { display: block; margin-bottom: 2px; }
+    .adm-table td.adm-cell-wide code { word-break: break-all; }
+    .adm-table td.adm-cell-actions { padding-top: 8px; }
+    .adm-table td.adm-cell-actions .adm-btn { width: 100%; justify-content: center; }
+    /* Log rows: time and level share the first line, the message gets the full width under them. */
+    .adm-logs tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+    .adm-logs td.adm-cell-time, .adm-logs td.adm-cell-level { width: auto; font-size: .8rem; }
+    .adm-logs td.adm-cell-wide { flex-basis: 100%; }
+    .adm-stack pre { white-space: pre; overflow-x: auto; font-size: .7rem; max-height: 50vh; -webkit-overflow-scrolling: touch; }
+}
+
+/* Deploy and downtime card */
+.adm-runtime { margin-bottom: 18px; }
+.adm-runtime dd a { color: var(--adm-accent); }
+.adm-runtime-log { margin-top: 12px; }
+.adm-runtime-log summary { cursor: pointer; color: var(--adm-accent); font-size: .86rem; padding: 4px 0 8px; }
+.adm-runtime dd { text-align: right; }
+.adm-runtime dd .adm-muted { font-weight: 400; font-size: .8rem; }
