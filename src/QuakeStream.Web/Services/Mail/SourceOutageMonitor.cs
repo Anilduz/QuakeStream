@@ -85,7 +85,7 @@ public sealed partial class SourceOutageMonitor(
                     {
                         changes.Add(() => (t.Down, t.OutageMailAt) = (true, now));
                         mails.Add(EmailTemplates.Admin(to!,
-                            $"Sarsel: {s.Name} verisi {Minutes(now - since)} dakikadır alınamıyor",
+                            $"Depremler: {s.Name} verisi {Minutes(now - since)} dakikadır alınamıyor",
                             $"{s.Name} kaynağından {Tsi(since)} TSİ'den beri veri alınamıyor (son hata: {s.LastError ?? "bilinmiyor"}). " +
                             $"Son başarılı çekim: {(s.LastSuccess is { } ok ? Tsi(ok) + " TSİ" : "yok")}. Kaynak düzelince ayrıca haber verilecek. Ayrıntı: yönetim paneli › Veri kaynakları."));
                     }
@@ -94,7 +94,7 @@ public sealed partial class SourceOutageMonitor(
                 {
                     changes.Add(() => t.Down = false);
                     mails.Add(EmailTemplates.Admin(to!,
-                        $"Sarsel: {s.Name} verisi yeniden alınıyor",
+                        $"Depremler: {s.Name} verisi yeniden alınıyor",
                         $"{s.Name} kaynağından {(s.LastSuccess is { } ok ? Tsi(ok) : Tsi(now))} TSİ itibarıyla yeniden veri alınıyor."));
                 }
             }

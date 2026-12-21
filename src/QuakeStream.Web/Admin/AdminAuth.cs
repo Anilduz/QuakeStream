@@ -14,6 +14,10 @@ public static class AdminAuth
         services.Configure<AdminOptions>(configuration.GetSection("Admin"));
         services.AddSingleton<AdminAccounts>();
         services.AddSingleton<RuntimeHistory>();
+        services.AddSingleton<SiteDomain>();
+        services.AddSingleton<Turnstile>();
+        services.AddHttpClient(SiteDomain.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient(Turnstile.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
         services.AddHostedService(sp => sp.GetRequiredService<RuntimeHistory>());
         services.AddCascadingAuthenticationState();
         services.AddAuthorization();

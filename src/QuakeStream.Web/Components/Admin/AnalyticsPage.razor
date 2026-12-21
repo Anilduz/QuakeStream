@@ -4,7 +4,7 @@
 @inject TimeProvider Time
 @inject IConfiguration Configuration
 
-<PageTitle>Analitik ve SEO · Sarsel yönetim</PageTitle>
+<PageTitle>Analitik ve SEO · Depremler yönetim</PageTitle>
 
 <div class="adm-page-head">
     <div>
@@ -32,7 +32,7 @@
 
         <div class="adm-alert">
             <p><b>Search Console</b></p>
-            <p>anilduz.com alan adı mülkü DNS ile doğrulandıysa deprem.anilduz.com da otomatik kapsanır, ek doğrulama gerekmez. Site haritası:
+            <p>depremler.site ayrı bir alan adı olduğu için Search Console'a ayrıca eklenmeli (Alan adı mülkü, DNS TXT kaydıyla ya da yukarıdaki doğrulama kodu ile). Taşınma sonrasında eski mülkte <b>Adres değişikliği</b> aracını kullanın. Site haritası:
                 <code>@(BaseUrl)/sitemap.xml</code> (Türkçe ve İngilizce sayfalar, hreflang ile).</p>
         </div>
         @if (Configuration["Analytics:GtmId"] is { Length: > 0 } fromConfig && Input.GtmId is null or "")

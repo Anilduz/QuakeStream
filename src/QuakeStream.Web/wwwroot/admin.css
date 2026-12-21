@@ -247,3 +247,7 @@ html:has(.adm-top) { scroll-padding-top: calc(var(--adm-top) + 16px); }
 .adm-main { min-width: 0; }
 .adm-card, .adm-stat { min-width: 0; }
 .adm-card code, .adm-card p a, .adm-stat b, .adm-stat small, .adm-table td { overflow-wrap: anywhere; }
+
+.adm-turnstile { min-height: 65px; margin: 4px 0 8px; }
+.adm-steps { margin: 8px 0 0; padding-left: 1.2rem; display: grid; gap: 8px; font-size: .9rem; }
+.adm-steps code { overflow-wrap: anywhere; }

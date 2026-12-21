@@ -18,7 +18,7 @@
     <aside class="adm-side" aria-label="Yönetim menüsü">
         <a class="adm-brand" href="/cms">
             <QuakeStream.Web.Components.Shared.Logo />
-            <span><b>Sarsel</b><small>Yönetim paneli</small></span>
+            <span><b>Depremler</b><small>Yönetim paneli</small></span>
         </a>
 
         <nav class="adm-nav">
@@ -33,6 +33,8 @@
             <a href="/cms/hissettim" aria-current="@Current("/cms/hissettim")"><span class="ico" aria-hidden="true">≋</span>Hissettim</a>
             <a href="/cms/analitik" aria-current="@Current("/cms/analitik")"><span class="ico" aria-hidden="true">◔</span>Analitik ve SEO</a>
             <a href="/cms/indexnow" aria-current="@Current("/cms/indexnow")"><span class="ico" aria-hidden="true">⚑</span>IndexNow</a>
+            <a href="/cms/alan-adi" aria-current="@Current("/cms/alan-adi")"><span class="ico" aria-hidden="true">◎</span>Alan adı</a>
+            <a href="/cms/guvenlik" aria-current="@Current("/cms/guvenlik")"><span class="ico" aria-hidden="true">⛨</span>Giriş güvenliği</a>
             <a href="/cms/yeniden-baslat" aria-current="@Current("/cms/yeniden-baslat")"><span class="ico" aria-hidden="true">↻</span>Yeniden başlat</a>
             <p class="adm-nav-title">Kayıtlar</p>
             <a href="/cms/loglar" aria-current="@Current("/cms/loglar")"><span class="ico" aria-hidden="true">≡</span>Loglar</a>
@@ -73,7 +75,7 @@
         </main>
 
         <footer class="adm-foot">
-            <span>Sarsel · v@(Version)</span>
+            <span>Depremler · v@(Version)</span>
             <span>Sunucu saati: @QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) TSİ</span>
             <span><a href="/aydinlatma-metni" target="_blank" rel="noopener">Aydınlatma metni</a> · <a href="https://github.com/Anilduz/QuakeStream" target="_blank" rel="noopener">GitHub</a></span>
         </footer>

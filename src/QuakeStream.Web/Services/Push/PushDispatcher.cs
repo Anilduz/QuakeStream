@@ -113,7 +113,7 @@ public sealed partial class PushDispatcher(
         _tests[s.Endpoint] = now;
         var en = s.Lang == L10n.En;
         var message = new PushMessage(
-            en ? "QuakeStream test notification" : "Sarsel deneme bildirimi",
+            en ? "QuakeStream test notification" : "Depremler deneme bildirimi",
             en ? "Notifications work. You will be notified of earthquakes that match your settings." : "Bildirimler çalışıyor. Ayarlarınıza uyan depremlerde haber vereceğiz.",
             en ? "/en/notifications" : "/bildirimler",
             "qs-test");
