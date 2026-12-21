@@ -242,3 +242,8 @@ html:has(.adm-top) { scroll-padding-top: calc(var(--adm-top) + 16px); }
 .adm-runtime-log summary { cursor: pointer; color: var(--adm-accent); font-size: .86rem; padding: 4px 0 8px; }
 .adm-runtime dd { text-align: right; }
 .adm-runtime dd .adm-muted { font-weight: 400; font-size: .8rem; }
+
+/* Long unbroken values (keys, URLs, hashes) wrap instead of widening the page on phones. */
+.adm-main { min-width: 0; }
+.adm-card, .adm-stat { min-width: 0; }
+.adm-card code, .adm-card p a, .adm-stat b, .adm-stat small, .adm-table td { overflow-wrap: anywhere; }
