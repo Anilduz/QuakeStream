@@ -16,20 +16,23 @@ public static class SiteEndpoints
             Results.Text($"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /healthz\nDisallow: /cms\n\nSitemap: {QuakeEndpoints.BaseUrl(http, config)}/sitemap.xml\n", "text/plain", Encoding.UTF8))
             .ExcludeFromDescription();
 
-        app.MapGet("/sitemap.xml", async (HttpContext http, IConfiguration config, IServiceProvider services, QuakeFeed feed, CancellationToken ct) =>
+        // /sitemap.xml is the index (Services/Archive/ArchiveEndpoints.cs); this file lists the site's own pages.
+        app.MapGet("/sitemap-pages.xml", async (HttpContext http, IConfiguration config, IServiceProvider services, QuakeFeed feed, CancellationToken ct) =>
         {
             // Pages for notable events only (M3+, last 30 days); smaller ones are reachable from the map.
             var query = new QuakeQuery { MinMagnitude = 3.0, From = DateTimeOffset.UtcNow.AddDays(-30), Limit = QuakeQuery.MaxLimit };
             var quakes = services.GetService<QuakeQueryService>() is { } service
                 ? await service.QueryAsync(query, ct)
                 : query.Apply(feed.Snapshot());
-            return Results.Text(BuildSitemap(QuakeEndpoints.BaseUrl(http, config), quakes), "application/xml", Encoding.UTF8);
+            // Archived events redirect to their permanent page, which the yearly sitemaps list.
+            var archived = await services.GetRequiredService<QuakeStream.Web.Services.Archive.QuakeArchive>().AllQuakeIdsAsync(ct);
+            return Results.Text(BuildSitemap(QuakeEndpoints.BaseUrl(http, config), quakes, archived, Places.PlaceSitemap.Entries(feed.Snapshot())), "application/xml", Encoding.UTF8);
         }).ExcludeFromDescription();
 
         return app;
     }
 
-    private static string BuildSitemap(string baseUrl, IReadOnlyList<QuakeStream.Core.Earthquake> quakes)
+    private static string BuildSitemap(string baseUrl, IReadOnlyList<QuakeStream.Core.Earthquake> quakes, IReadOnlySet<string>? archived = null, IReadOnlyList<Places.PlaceSitemap.Entry>? places = null)
     {
         const string ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
         const string xhtml = "http://www.w3.org/1999/xhtml";
@@ -67,7 +70,7 @@ public static class SiteEndpoints
             }
 
             Pair("/", "/en", quakes.Count > 0 ? quakes[0].OccurredAt : null, "always");
-            foreach (var q in quakes)
+            foreach (var q in quakes.Where(q => archived?.Contains(q.Id) != true))
             {
                 Pair(L10n.QuakePath(q, L10n.Tr), L10n.QuakePath(q, L10n.En), q.OccurredAt, "weekly");
             }
@@ -81,8 +84,21 @@ public static class SiteEndpoints
                 Pair(Provinces.PagePath(p, L10n.Tr), Provinces.PagePath(p, L10n.En), null, "daily");
             }
 
+            // places: "deprem mi oldu?" pages and active districts.
+            foreach (var e in places ?? [])
+            {
+                Pair(e.TrPath, e.EnPath, null, e.ChangeFreq);
+            }
+
+            // history: evergreen fault and historic-earthquake pages.
+            foreach (var (tr, en) in History.HistoryPages.SitemapPairs())
+            {
+                Pair(tr, en, null, "monthly");
+            }
+
             Pair(L10n.PrivacyPath(L10n.Tr), L10n.PrivacyPath(L10n.En), null, "yearly");
             Pair("/gomulebilir", "/en/embed", null, "monthly");
+            Pair(QuakeStream.Web.Services.Archive.ArchiveSlug.IndexPath(L10n.Tr), QuakeStream.Web.Services.Archive.ArchiveSlug.IndexPath(L10n.En), null, "daily");
             w.WriteEndElement();
             w.WriteEndDocument();
         }

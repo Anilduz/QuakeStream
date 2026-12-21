@@ -32,9 +32,9 @@ a { color: var(--trace); }
 .readout div:first-child { padding-left: 0; border-left: 0; }
 .readout b { display: block; font-family: var(--font-num); font-size: 1.9rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .readout small { display: block; margin-top: 4px; font-size: .74rem; color: var(--ink-2); }
-.readout .sev-light b { color: var(--m-light); }
-.readout .sev-strong b { color: var(--m-strong); }
-.readout .sev-major b { color: var(--m-major); }
+.readout .sev-light b { color: var(--mt-light); }
+.readout .sev-strong b { color: var(--mt-strong); }
+.readout .sev-major b { color: var(--mt-major); }
 
 /* The seismogram strip: the last 24 hours, one stroke per earthquake. */
 .seismo { margin: 12px 18px 6px; position: relative; }
@@ -96,10 +96,10 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
 .list li:hover { background: var(--sunk); }
 .list li.selected { background: var(--trace-soft); }
 .list li.selected::before { background: var(--trace); }
-.list .mag { grid-row: span 2; align-self: center; font-family: var(--font-num); font-size: 1.45rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--m-minor); }
-.list .sev-light .mag { color: var(--m-light); }
-.list .sev-strong .mag { color: var(--m-strong); }
-.list .sev-major .mag { color: var(--m-major); font-weight: 700; }
+.list .mag { grid-row: span 2; align-self: center; font-family: var(--font-num); font-size: 1.45rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--mt-minor); }
+.list .sev-light .mag { color: var(--mt-light); }
+.list .sev-strong .mag { color: var(--mt-strong); }
+.list .sev-major .mag { color: var(--mt-major); font-weight: 700; }
 .list li.sev-strong::before { background: var(--m-strong); }
 .list li.sev-major::before { background: var(--m-major); }
 .list .mag { grid-column: 1; grid-row: 1 / span 2; }
@@ -135,10 +135,10 @@ select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; bor
 .leaflet-popup-content a { color: var(--trace); }
 .leaflet-popup-content { margin: 12px 14px; }
 .qp-head { display: flex; gap: 12px; align-items: center; padding-right: 14px; }
-.qp-mag { font-family: var(--font-num); font-size: 2rem; font-weight: 700; line-height: 1; min-width: 2.6ch; color: var(--m-minor); font-variant-numeric: tabular-nums; }
-.qp.sev-light .qp-mag { color: var(--m-light); }
-.qp.sev-strong .qp-mag { color: var(--m-strong); }
-.qp.sev-major .qp-mag { color: var(--m-major); }
+.qp-mag { font-family: var(--font-num); font-size: 2rem; font-weight: 700; line-height: 1; min-width: 2.6ch; color: var(--mt-minor); font-variant-numeric: tabular-nums; }
+.qp.sev-light .qp-mag { color: var(--mt-light); }
+.qp.sev-strong .qp-mag { color: var(--mt-strong); }
+.qp.sev-major .qp-mag { color: var(--mt-major); }
 .qp-place { font-weight: 600; font-size: .95rem; line-height: 1.25; }
 .qp-when { font-size: .8rem; color: var(--ink-2); }
 .qp-felt { margin: 10px 0 6px !important; font-size: .84rem; color: var(--ink); }
@@ -210,10 +210,10 @@ body:has(.page) { height: auto; }
 .lead { color: var(--ink); margin: 14px 0 0; font-size: 1.05rem; max-width: 62ch; }
 .quake-card { margin-top: 8px; }
 .quake-card header { display: flex; gap: 18px; align-items: center; }
-.mag.big { font-family: var(--font-num); font-size: 3.4rem; font-weight: 700; line-height: 1; min-width: 0; padding: 0 18px 0 0; border-right: 1px solid var(--rule); color: var(--m-minor); font-variant-numeric: tabular-nums; }
-.sev-light .mag.big { color: var(--m-light); }
-.sev-strong .mag.big { color: var(--m-strong); }
-.sev-major .mag.big { color: var(--m-major); }
+.mag.big { font-family: var(--font-num); font-size: 3.4rem; font-weight: 700; line-height: 1; min-width: 0; padding: 0 18px 0 0; border-right: 1px solid var(--rule); color: var(--mt-minor); font-variant-numeric: tabular-nums; }
+.sev-light .mag.big { color: var(--mt-light); }
+.sev-strong .mag.big { color: var(--mt-strong); }
+.sev-major .mag.big { color: var(--mt-major); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 22px 0; border-top: 1px solid var(--rule); }
 .facts div { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
 .facts dt { font-size: .78rem; color: var(--ink-2); }
@@ -281,3 +281,14 @@ body:has(.page) { height: auto; }
 .stats-scope .chart { margin: 8px 0 16px; }
 .stats-table caption { text-align: left; font-size: .8rem; color: var(--ink-2); margin-bottom: 4px; }
 .facts .delta { font-weight: 400; color: var(--ink-2); font-size: .8rem; margin-left: 4px; }
+
+/* places: district pages and "deprem mi oldu?" answers */
+.now-answer { font-size: 1.25rem; line-height: 1.4; font-weight: 600; margin: 14px 0 6px; padding: 12px 14px; border-left: 3px solid var(--rule-strong); background: var(--sunk); }
+.now-answer.now-yes { border-left-color: var(--m-strong); }
+.now-answer a { color: inherit; }
+.faq dt { font-weight: 600; margin-top: 12px; }
+.faq dd { margin: 4px 0 0; color: var(--ink-2); }
+.place-links { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.district-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.district-links .count { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.district-links .quiet a { color: var(--ink-2); }

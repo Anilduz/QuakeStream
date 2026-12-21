@@ -1,0 +1,229 @@
+@page "/az-once-deprem-mi-oldu"
+@page "/en/was-there-an-earthquake-just-now"
+@page "/il/{Slug}/deprem-mi-oldu"
+@page "/en/province/{Slug}/earthquake-now"
+@page "/istanbul-da-deprem-mi-oldu"
+@page "/izmir-de-deprem-mi-oldu"
+@page "/ankara-da-deprem-mi-oldu"
+@page "/malatya-da-deprem-mi-oldu"
+@page "/kahramanmaras-ta-deprem-mi-oldu"
+@attribute [ShortPageCache(Seconds = 60)]
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Core.Querying
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.Places
+@inject QuakeFeed Feed
+@inject TimeProvider Clock
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* "Az önce deprem mi oldu?": the answer in one sentence from live data, then the last 24 hours.
+   Static and cached for a minute, so it holds up when everyone asks at once after a felt quake. *@
+
+@if (_answer is not null)
+{
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        @if (_province is not null && _answer.Latest is null)
+        {
+            @* A province with no event in the whole window: a one-line "no" is too thin to index. *@
+            <meta name="robots" content="noindex, follow" />
+        }
+        <link rel="canonical" href="@(_baseUrl + Path(_lang))" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + Path(L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + Path(L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + Path(L10n.Tr))" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@(_baseUrl + Path(_lang))" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta name="twitter:card" content="summary_large_image" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + QuakeNow.FaqJsonLd(_faqs) + "</script>"))
+        @((MarkupString)("<script type=\"application/ld+json\">" + Breadcrumbs() + "</script>"))
+    </HeadContent>
+
+    <main class="page quake-now-page">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span>
+                <a href="@L10n.HomePath(_lang)">@T("back")</a>
+                @if (_province is { } bp)
+                {
+                    <span class="crumb-sep">/</span> <a href="@Provinces.PagePath(bp, _lang)">@bp.Name</a>
+                }
+            </span>
+            <span class="header-tools">
+                <a class="lang" href="@Path(_lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+
+        <h1>@QuakeNow.Question(_lang, _province)</h1>
+        <p class="now-answer @(_answer.Recent ? "now-yes" : "now-no")">
+            @if (_answer.Latest is { } l)
+            {
+                <a href="@L10n.QuakePath(l, _lang)">@_answer.Sentence</a>
+            }
+            else
+            {
+                @_answer.Sentence
+            }
+        </p>
+        <p class="sub">
+            @L10n.T(_lang, "now.updated", $"{L10n.LocalTime(_now, _lang).ToString("HH:mm", Culture)} {L10n.TimeZoneLabel(_lang)}")
+            @if (_answer.MinMagnitude > 0)
+            {
+                <text> </text>@L10n.T(_lang, "now.minnote", $"M{_answer.MinMagnitude.ToString("0.0", CultureInfo.InvariantCulture)}")
+            }
+        </p>
+
+        <p><a class="btn" href="@MapLink()">@T("now.map")</a></p>
+
+        <section>
+            <h2>@T("now.last24")</h2>
+            @if (_answer.Last24h.Count == 0)
+            {
+                <p class="sub">@T("now.last24.none")</p>
+            }
+            else
+            {
+                <ol class="list">
+                    @foreach (var q in _answer.Last24h.Take(ListSize))
+                    {
+                        <li class="sev-@q.Severity.ToString().ToLowerInvariant()">
+                            <a href="@L10n.QuakePath(q, _lang)">
+                                <span class="mag">@q.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                                <span class="where">@L10n.Place(q, _lang)</span>
+                                <span class="when">@L10n.LocalTime(q.OccurredAt, _lang).ToString("dd.MM.yyyy HH:mm", Culture) · @QuakeNow.Ago(q.OccurredAt, _now, _lang) · @q.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+                @if (_answer.Last24h.Count > ListSize)
+                {
+                    <p class="sub">@L10n.T(_lang, "prov.more", _answer.Last24h.Count - ListSize)</p>
+                }
+            }
+        </section>
+
+        <section class="faq">
+            <h2>@T("now.faq")</h2>
+            <dl>
+                @foreach (var f in _faqs.Skip(1))
+                {
+                    <dt>@f.Question</dt>
+                    <dd>@f.Text</dd>
+                }
+            </dl>
+        </section>
+
+        <section>
+            @if (_province is { } p)
+            {
+                <ul class="place-links">
+                    <li><a href="@Provinces.PagePath(p, _lang)">@L10n.T(_lang, "now.provpage", p.Name)</a></li>
+                    <li><a href="@QuakeNow.PagePath(_lang)">@T("now.national")</a></li>
+                </ul>
+            }
+            else
+            {
+                <h2>@T("now.cities")</h2>
+                <ul class="place-links">
+                    @foreach (var city in QuakeNow.AliasProvinces.Select(s => Provinces.Find(s)!))
+                    {
+                        <li><a href="@QuakeNow.PagePath(city, _lang)">@QuakeNow.Question(_lang, city)</a></li>
+                    }
+                    <li><a href="@Provinces.IndexPath(_lang)">@T("prov.all")</a></li>
+                </ul>
+            }
+        </section>
+
+        <p class="disclaimer">@T("detail.disclaimer")</p>
+    </main>
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private const int ListSize = 50;
+    private string _lang = L10n.Tr;
+    private Provinces.Province? _province;
+    private QuakeNow.Answer? _answer;
+    private IReadOnlyList<QuakeNow.Faq> _faqs = [];
+    private DateTimeOffset _now;
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+
+    private string Path(string lang) => _province is null ? QuakeNow.PagePath(lang) : QuakeNow.PagePath(_province, lang);
+
+    protected override void OnInitialized()
+    {
+        var path = new Uri(Nav.Uri).AbsolutePath;
+        _lang = L10n.FromPath(path);
+        if (Slug is not null)
+        {
+            _province = Provinces.Find(Slug);
+            if (_province is null)
+            {
+                Nav.NotFound();
+                return;
+            }
+        }
+        else
+        {
+            // The short addresses of the big cities ("/istanbul-da-deprem-mi-oldu").
+            _province = QuakeNow.AliasProvinces.Select(s => Provinces.Find(s)!).FirstOrDefault(p => QuakeNow.AliasPath(p) == path);
+        }
+
+        if (_province is not null && Path(_lang) != path)
+        {
+            // One address per page: "/il/BALIKESIR/..." → "/il/balikesir/...", "/il/istanbul/deprem-mi-oldu" → the short one.
+            Nav.NavigateTo(Path(_lang), forceLoad: true);
+            return;
+        }
+
+        _now = Clock.GetUtcNow();
+        _answer = QuakeNow.Build(Feed.Snapshot(), _now, _lang, _province);
+        _faqs = QuakeNow.Faqs(_answer, _lang, _province);
+        _title = _province is null ? T("now.title") : L10n.T(_lang, "now.title.prov", _lang == L10n.En ? _province.Name : TurkishSuffix.Locative(_province.Name));
+        _description = L10n.T(_lang, "now.description", _answer.Sentence);
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+    }
+
+    private string MapLink() => _province is null
+        ? $"{L10n.HomePath(_lang)}?aralik=24h"
+        : $"{(_lang == L10n.En ? "/en" : "/")}?aralik=24h&il={Uri.EscapeDataString(_province.Slug)}";
+
+    private string Breadcrumbs()
+    {
+        var items = new List<object>
+        {
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
+        };
+        if (_province is { } p)
+        {
+            items.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = L10n.T(_lang, "prov.h1", p.Name), ["item"] = _baseUrl + Provinces.PagePath(p, _lang) });
+        }
+
+        items.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = items.Count + 1, ["name"] = QuakeNow.Question(_lang, _province), ["item"] = _baseUrl + Path(_lang) });
+        return JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "BreadcrumbList",
+            ["itemListElement"] = items,
+        }).Replace("</", "<\\/");
+    }
+}

@@ -1,0 +1,61 @@
+/* Fault and historic-earthquake pages (/fay-hatlari, /tarihi-depremler). Uses the tokens in theme.css. */
+
+.history-page .history-text p { margin: 0 0 12px; }
+.history-page .history-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 8px; }
+.history-page .history-links .btn { text-decoration: none; }
+
+.history-figure { margin: 22px 0; }
+.history-figure figcaption { font-size: .8rem; color: var(--ink-2); margin-top: 6px; }
+.history-map { height: 340px; }
+
+/* Fault index cards */
+.fault-cards { list-style: none; margin: 22px 0; padding: 0; border-top: 1px solid var(--rule); }
+.fault-cards li { border-bottom: 1px solid var(--rule); }
+.fault-cards a { display: grid; gap: 2px; padding: 14px 4px 14px 12px; color: inherit; text-decoration: none; border-left: 3px solid transparent; }
+.fault-cards a:hover, .fault-cards a:focus-visible { background: var(--sunk); border-left-color: var(--trace); }
+.fault-name { font-weight: 600; font-size: 1.02rem; color: var(--trace); }
+.fault-motion { font-size: .82rem; color: var(--ink-2); }
+.fault-summary { font-size: .92rem; }
+.fault-events { font-size: .78rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* Province chips */
+.chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips a { display: inline-block; padding: 3px 10px; border: 1px solid var(--rule-strong); border-radius: 999px; font-size: .86rem; color: var(--ink); text-decoration: none; }
+.chips a:hover, .chips a:focus-visible { border-color: var(--trace); color: var(--trace); background: var(--trace-soft); }
+
+/* Timeline of historic earthquakes */
+.timeline { list-style: none; margin: 8px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--rule); }
+.timeline li { position: relative; }
+.timeline li::before { content: ""; position: absolute; left: -20px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--sheet); border: 2px solid var(--m-light); }
+.timeline li.sev-strong::before { border-color: var(--m-strong); }
+.timeline li.sev-major::before { border-color: var(--m-major); background: var(--m-major); }
+.timeline a { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; padding: 9px 6px; color: inherit; text-decoration: none; border-radius: var(--radius); }
+.timeline a:hover, .timeline a:focus-visible { background: var(--sunk); }
+.tl-mag { grid-row: span 2; align-self: center; font-family: var(--font-num); font-weight: 600; font-size: .8rem; line-height: 1.2; padding: 3px 7px; border-radius: var(--radius);
+    border: 1px solid currentColor; color: var(--mt-light); white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+.sev-strong .tl-mag { color: var(--mt-strong); }
+.sev-major .tl-mag { color: var(--mt-major); }
+.tl-name { font-weight: 500; }
+.tl-when { grid-column: 2; font-size: .8rem; color: var(--ink-2); }
+.decade h2 { font-family: var(--font-num); }
+
+/* Detail page header and facts */
+.history-head { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.history-head .tl-mag.big { font-size: 1.05rem; padding: 8px 10px; max-width: none; white-space: normal; text-align: center; grid-row: auto; }
+.facts-table { width: 100%; }
+.facts-table th { text-align: left; width: 38%; color: var(--ink-2); font-weight: 500; vertical-align: top; }
+.facts-table caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
+
+.sources { margin-top: 30px; }
+.sources ol { margin: 6px 0 0; padding-left: 22px; font-size: .86rem; color: var(--ink-2); }
+.sources li { margin: 4px 0; overflow-wrap: anywhere; }
+
+.history-prevnext { display: flex; justify-content: space-between; gap: 12px; margin: 26px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-size: .9rem; }
+.history-prevnext .next { margin-left: auto; text-align: right; }
+
+@media (max-width: 560px) {
+    .history-map { height: 260px; }
+    .history-head { align-items: flex-start; }
+    .history-head h1 { font-size: 1.5rem; }
+    .facts-table th { width: 42%; }
+}

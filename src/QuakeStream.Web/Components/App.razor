@@ -44,7 +44,9 @@
     }
     @if (!IsAdmin)
     {
-        <script src="@Assets["js/consent.js"]"></script>
+        <script src="@Assets["js/consent.js"]" defer></script>
+        @* Deferred in the head so it runs before the pages' own deferred scripts (quakePage.js etc.) without blocking rendering. *@
+        <script src="@Assets["lib/leaflet/leaflet.js"]" defer></script>
     }
     <script src="@Assets["js/theme.js"]" defer></script>
     <HeadOutlet />
@@ -76,11 +78,7 @@
             </div>
         </section>
     }
-    @if (!IsAdmin)
-    {
-        <script src="@Assets["lib/leaflet/leaflet.js"]"></script>
-    }
-    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]" defer></script>
 </body>
 
 </html>

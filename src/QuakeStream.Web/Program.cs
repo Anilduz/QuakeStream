@@ -9,7 +9,9 @@ using QuakeStream.Web.Services.Mail;
 using QuakeStream.Web.Services.Felt;
 using QuakeStream.Web.Services.Embed;
 using QuakeStream.Web.Services.Push;
+using QuakeStream.Web.Services.Places;
 using QuakeStream.Web.Services.Social;
+using QuakeStream.Web.Services.Archive;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -84,6 +86,21 @@ builder.Services.AddSingleton<ILoggerProvider, LogStoreProvider>();
 builder.Services.AddAdminPanel(builder.Configuration, builder.Environment);
 // Embeddable widgets (/embed/...) and per-event share images (/og/...).
 builder.Services.AddEmbeds();
+// Permanent pages for significant earthquakes (/deprem/2026-12-21-malatya-yesilyurt-4-8), sitemaps per year, IndexNow.
+builder.Services.AddQuakeArchive(builder.Configuration);
+
+// Compress HTML, JSON, XML and RSS made at request time (static assets are precompressed at build).
+// Admin pages are left out: they carry antiforgery tokens and are not worth the BREACH risk.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+    o.MimeTypes = Microsoft.AspNetCore.ResponseCompression.ResponseCompressionDefaults.MimeTypes
+        .Concat(["application/rss+xml", "application/geo+json", "image/svg+xml"]);
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 
 var app = builder.Build();
 
@@ -114,6 +131,10 @@ app.UseWhen(
     ctx => !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/healthz"),
     branch => branch.UseStatusCodePagesWithReExecute("/bulunamadi"));
 
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/cms") && !ctx.Request.Path.StartsWithSegments("/hubs") && !ctx.Request.Path.StartsWithSegments("/_blazor"),
+    branch => branch.UseResponseCompression());
+
 // Routing must come after the re-execute middleware so the 404 page is routed on re-execution.
 app.UseRouting();
 app.UseAuthentication();
@@ -129,6 +150,7 @@ app.Use((ctx, next) =>
 
 // Visitors get a 503 page while maintenance is on; /cms, /healthz and static files stay available.
 app.UseMaintenanceMode();
+app.UseQuakeArchiveRedirects();
 if (standalone)
 {
     app.UseQuakePublicApi();
@@ -147,6 +169,7 @@ app.MapGet("/cms/bakim/onizleme", async (MaintenanceStore store, string? lang) =
 
 app.MapRazorComponents<App>()
     .CacheOutput(LitePageCachePolicy.Name)
+    .WithPageCacheAttributes()
     .AddInteractiveServerRenderMode();
 
 if (standalone)
@@ -160,6 +183,7 @@ app.MapEmailAlertEndpoints();
 app.MapFeltEndpoints();
 app.MapEmbedEndpoints();
 app.MapSiteEndpoints();
+app.MapArchiveEndpoints();
 app.MapDefaultEndpoints();
 
 app.Run();

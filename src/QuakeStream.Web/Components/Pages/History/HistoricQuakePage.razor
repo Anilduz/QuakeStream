@@ -1,0 +1,218 @@
+@page "/tarihi-depremler/{Slug}"
+@page "/en/historic-earthquakes/{Slug}"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Components.Shared
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services
+@using QuakeStream.Web.Services.History
+@inject IConfiguration Config
+@inject NavigationManager Nav
+@inject IWebHostEnvironment Env
+
+@* One page per historic earthquake: facts table, approximate epicentre map, summary and sources. *@
+
+@if (_quake is not null)
+{
+    var q = _quake;
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        <link rel="canonical" href="@(_baseUrl + HistoricQuakes.PagePath(q, _lang))" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + HistoricQuakes.PagePath(q, L10n.Tr))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + HistoricQuakes.PagePath(q, L10n.En))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + HistoricQuakes.PagePath(q, L10n.Tr))" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@(_baseUrl + HistoricQuakes.PagePath(q, _lang))" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="geo.position" content="@($"{F(q.Latitude)};{F(q.Longitude)}")" />
+        <link rel="stylesheet" href="css/history.css" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+    </HeadContent>
+
+    <main class="page history-page" data-enhance-nav="false">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span><a href="@L10n.HomePath(_lang)">@T("back")</a> <span class="crumb-sep">/</span> <a href="@HistoricQuakes.IndexPath(_lang)">@T("hist.all")</a></span>
+            <span class="header-tools">
+                <a class="lang" href="@HistoricQuakes.PagePath(q, _lang == L10n.En ? L10n.Tr : L10n.En)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+
+        <header class="history-head @HistoricList.Sev(q.Magnitude)">
+            <span class="tl-mag big">@q.MagnitudeText</span>
+            <div>
+                <h1>@q.Name.For(_lang)</h1>
+                <p class="sub"><time datetime="@q.LocalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@q.LocalDate.ToString("d MMMM yyyy, dddd", Culture)</time></p>
+            </div>
+        </header>
+
+        <table class="province-table facts-table">
+            <caption>@T("hist.facts")</caption>
+            <tbody>
+                <tr><th scope="row">@T("hist.date")</th><td>@q.LocalDate.ToString("d MMMM yyyy", Culture)</td></tr>
+                <tr><th scope="row">@T("hist.utc")</th><td>@q.Utc.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</td></tr>
+                <tr><th scope="row">@T("hist.magnitude")</th><td>@q.MagnitudeText</td></tr>
+                <tr><th scope="row">@T("hist.epicentre")</th><td>@F(q.Latitude), @F(q.Longitude)</td></tr>
+                @if (q.DepthKm is { } depth)
+                {
+                    <tr><th scope="row">@T("hist.depth")</th><td>@depth.ToString("0.#", CultureInfo.InvariantCulture) km</td></tr>
+                }
+                <tr>
+                    <th scope="row">@T("hist.provinces")</th>
+                    <td>
+                        @for (var i = 0; i < q.Provinces.Length; i++)
+                        {
+                            var name = q.Provinces[i];
+                            @if (i > 0) { <text>, </text> }
+                            @if (Provinces.Find(name) is { } p) { <a href="@Provinces.PagePath(p, _lang)">@p.Name</a> } else { @name }
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">@T("hist.fault")</th>
+                    <td>
+                        @if (_faults.Count == 0)
+                        {
+                            <span class="sub">@T("hist.nofault")</span>
+                        }
+                        else
+                        {
+                            @for (var i = 0; i < _faults.Count; i++)
+                            {
+                                @if (i > 0) { <text>, </text> }
+                                <a href="@FaultSystems.PagePath(_faults[i], _lang)">@_faults[i].Name.For(_lang)</a>
+                            }
+                        }
+                    </td>
+                </tr>
+                <tr><th scope="row">@T("hist.deaths")</th><td>@q.Deaths.For(_lang)</td></tr>
+                @if (q.Injured is { } injured)
+                {
+                    <tr><th scope="row">@T("hist.injured")</th><td>@injured.For(_lang)</td></tr>
+                }
+            </tbody>
+        </table>
+
+        <figure class="history-figure">
+            <HistoryMap Lang="@_lang" Label="@T("hist.mapalt")" Traces="_traces" Epicentre="q" />
+            <figcaption>@T("hist.epicentre")@(_traces.Count > 0 ? ". " + T("fault.mapnote") : "")</figcaption>
+        </figure>
+
+        <section class="history-text">
+            <p>@q.Body.For(_lang)</p>
+        </section>
+
+        <SourceList Sources="q.Sources" Lang="@_lang" />
+
+        <nav class="history-prevnext" aria-label="@T("hist.h1")">
+            @if (_previous is { } prev)
+            {
+                <a href="@HistoricQuakes.PagePath(prev, _lang)" rel="prev">← @prev.Name.For(_lang)</a>
+            }
+            @if (_next is { } next)
+            {
+                <a href="@HistoricQuakes.PagePath(next, _lang)" rel="next" class="next">@next.Name.For(_lang) →</a>
+            }
+        </nav>
+
+        <p class="history-links">
+            <a class="btn ghost" href="@HistoricQuakes.IndexPath(_lang)">@T("hist.all")</a>
+            <a class="btn ghost" href="@FaultSystems.IndexPath(_lang)">@T("fault.all")</a>
+        </p>
+        <p class="sub">@T("hist.timenote")</p>
+        <p class="disclaimer">@T("hist.disclaimer")</p>
+    </main>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private string _lang = L10n.Tr;
+    private HistoricQuakes.HistoricQuake? _quake;
+    private HistoricQuakes.HistoricQuake? _previous;
+    private HistoricQuakes.HistoricQuake? _next;
+    private List<FaultSystems.FaultSystem> _faults = [];
+    private IReadOnlyList<FaultGeometry.Trace> _traces = [];
+    private string _title = "";
+    private string _description = "";
+    private string _baseUrl = "";
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+    private static string F(double v) => v.ToString("0.0##", CultureInfo.InvariantCulture);
+
+    protected override void OnInitialized()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        _quake = HistoricQuakes.Find(Slug);
+        if (_quake is null)
+        {
+            Nav.NotFound();
+            return;
+        }
+
+        if (_quake.Slug != Slug)
+        {
+            Nav.NavigateTo(HistoricQuakes.PagePath(_quake, _lang), forceLoad: true);
+            return;
+        }
+
+        var q = _quake;
+        var index = HistoricQuakes.All.ToList().IndexOf(q);
+        _previous = index > 0 ? HistoricQuakes.All[index - 1] : null;
+        _next = index < HistoricQuakes.All.Count - 1 ? HistoricQuakes.All[index + 1] : null;
+        _faults = q.Faults.Select(FaultSystems.Find).OfType<FaultSystems.FaultSystem>().ToList();
+        // Traces of the main fault system only, near the epicentre, to keep the page light.
+        _traces = _faults.Count == 0 ? [] : FaultGeometry.For(_faults[0], Env.WebRootFileProvider)
+            .Where(t => FaultGeometry.DistanceToPolylineKm(q.Latitude, q.Longitude, t.Points) <= 250)
+            .ToList();
+        _title = L10n.T(_lang, "hist.pagetitle", q.Name.For(_lang));
+        var body = q.Body.For(_lang);
+        var firstSentence = body.IndexOf(". ", StringComparison.Ordinal) is var dot and > 0 ? body[..(dot + 1)] : body;
+        _description = $"{q.MagnitudeText}. {firstSentence}";
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+    }
+
+    private string JsonLd()
+    {
+        var q = _quake!;
+        var url = _baseUrl + HistoricQuakes.PagePath(q, _lang);
+        return JsonSerializer.Serialize(new object[]
+        {
+            new Dictionary<string, object>
+            {
+                ["@context"] = "https://schema.org",
+                ["@type"] = "BreadcrumbList",
+                ["itemListElement"] = new object[]
+                {
+                    new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
+                    new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("hist.h1"), ["item"] = _baseUrl + HistoricQuakes.IndexPath(_lang) },
+                    new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = q.Name.For(_lang), ["item"] = url },
+                },
+            },
+            new Dictionary<string, object>
+            {
+                ["@context"] = "https://schema.org",
+                ["@type"] = "Event",
+                ["name"] = q.Name.For(_lang),
+                ["startDate"] = q.Utc.ToString("yyyy-MM-ddTHH:mmZ", CultureInfo.InvariantCulture),
+                ["description"] = _description,
+                ["url"] = url,
+                ["location"] = new Dictionary<string, object>
+                {
+                    ["@type"] = "Place",
+                    ["name"] = string.Join(", ", q.Provinces) + ", Türkiye",
+                    ["geo"] = new Dictionary<string, object> { ["@type"] = "GeoCoordinates", ["latitude"] = q.Latitude, ["longitude"] = q.Longitude },
+                },
+            },
+        }).Replace("</", "<\\/");
+    }
+}

@@ -36,6 +36,8 @@
     --m-light: #c99512;
     --m-strong: #d9621a;
     --m-major: #c4302b;
+    /* Magnitude colours as text on paper: darker steps of the same hues, 4.5:1 or better. */
+    --mt-minor: #5d7181; --mt-light: #856000; --mt-strong: #b34d0f; --mt-major: #b8352a;
 
     --radius: 4px;
     --shadow: 0 1px 2px rgba(20, 33, 43, .06), 0 8px 24px rgba(20, 33, 43, .08);
@@ -60,6 +62,7 @@
     --m-minor: #8aa1b1;
     --m-light: #f0c03c;
     --m-strong: #ff8a3d;
+    --mt-minor: var(--m-minor); --mt-light: var(--m-light); --mt-strong: var(--m-strong); --mt-major: var(--m-major);
     --m-major: #ff5a4a;
 
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
@@ -71,6 +74,7 @@
         --paper: #0d171e; --sheet: #122029; --sunk: #0f1b23; --ink: #e3eaee; --ink-2: #93a4af; --ink-3: #6d7f8a;
         --rule: #20313c; --rule-strong: #2f4553; --trace: #86b8e2; --trace-soft: #16303f; --signal: #ff6a55; --ok: #5cc98a; --warn: #f0a43a;
         --m-minor: #8aa1b1; --m-light: #f0c03c; --m-strong: #ff8a3d; --m-major: #ff5a4a;
+        --mt-minor: #8aa1b1; --mt-light: #f0c03c; --mt-strong: #ff8a3d; --mt-major: #ff5a4a;
         --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
         color-scheme: dark;
     }

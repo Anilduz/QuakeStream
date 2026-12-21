@@ -1,0 +1,268 @@
+@page "/deprem-arsivi"
+@page "/deprem-arsivi/{Year:int}"
+@page "/deprem-arsivi/{Year:int}/{Month:int}"
+@page "/en/earthquake-archive"
+@page "/en/earthquake-archive/{Year:int}"
+@page "/en/earthquake-archive/{Year:int}/{Month:int}"
+@using System.Globalization
+@using System.Text.Json
+@using QuakeStream.Core.Hosting
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services.Archive
+@inject QuakeArchive Archive
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@* Archive listings: all years, one year (by month), one month (paginated). Static pages for crawlers. *@
+
+@if (_ready)
+{
+    <PageTitle>@_title</PageTitle>
+    <HeadContent>
+        <meta name="description" content="@_description" />
+        @if (_total == 0)
+        {
+            <meta name="robots" content="noindex, follow" />
+        }
+        <link rel="canonical" href="@(_baseUrl + PathFor(_lang, _page))" />
+        <link rel="alternate" hreflang="tr" href="@(_baseUrl + PathFor(L10n.Tr, _page))" />
+        <link rel="alternate" hreflang="en" href="@(_baseUrl + PathFor(L10n.En, _page))" />
+        <link rel="alternate" hreflang="x-default" href="@(_baseUrl + PathFor(L10n.Tr, _page))" />
+        @if (_page > 1)
+        {
+            <link rel="prev" href="@(_baseUrl + PathFor(_lang, _page - 1))" />
+        }
+        @if (_page < _pages)
+        {
+            <link rel="next" href="@(_baseUrl + PathFor(_lang, _page + 1))" />
+        }
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="@L10n.AppName(_lang)" />
+        <meta property="og:title" content="@_title" />
+        <meta property="og:description" content="@_description" />
+        <meta property="og:url" content="@(_baseUrl + PathFor(_lang, _page))" />
+        <meta property="og:image" content="@($"{_baseUrl}/og-image.png")" />
+        <meta property="og:locale" content="@(_lang == L10n.En ? "en_GB" : "tr_TR")" />
+        <link rel="stylesheet" href="css/archive.css" />
+        @((MarkupString)("<script type=\"application/ld+json\">" + JsonLd() + "</script>"))
+    </HeadContent>
+
+    <main class="page archive-page">
+        <nav class="crumbs" aria-label="breadcrumb">
+            <span>
+                <a href="@L10n.HomePath(_lang)">@T("back")</a>
+                @if (Year is not null)
+                {
+                    <span class="crumb-sep">/</span> <a href="@ArchiveSlug.IndexPath(_lang)">@T("arc.h1")</a>
+                }
+                @if (Month is not null)
+                {
+                    <span class="crumb-sep">/</span> <a href="@ArchiveSlug.YearPath(Year!.Value, _lang)">@Year</a>
+                }
+            </span>
+            <span class="header-tools">
+                <a class="lang" href="@PathFor(_lang == L10n.En ? L10n.Tr : L10n.En, _page)" hreflang="@(_lang == L10n.En ? "tr" : "en")">@T("lang.switch")</a>
+                <QuakeStream.Web.Components.Shared.ThemeToggle Lang="@_lang" />
+            </span>
+        </nav>
+
+        <h1>@_h1</h1>
+        <p class="sub">@_lead</p>
+
+        @if (Year is null && _years.Count > 0)
+        {
+            <h2>@T("arc.years")</h2>
+            <ul class="arc-chips">
+                @foreach (var (y, count) in _years)
+                {
+                    <li><a href="@ArchiveSlug.YearPath(y, _lang)"><b>@y</b> <span>@L10n.T(_lang, "arc.count", count)</span></a></li>
+                }
+            </ul>
+        }
+
+        @if (Year is not null && Month is null)
+        {
+            <h2>@T("arc.months")</h2>
+            <ul class="arc-chips">
+                @foreach (var (y, m, count, _) in _months.Where(m => m.Year == Year).OrderBy(m => m.Month))
+                {
+                    <li><a href="@ArchiveSlug.MonthPath(y, m, _lang)"><b>@MonthOnly(m)</b> <span>@L10n.T(_lang, "arc.count", count)</span></a></li>
+                }
+            </ul>
+        }
+
+        @if (_items.Count > 0)
+        {
+            <h2>@(Year is null ? T("arc.latest") : Month is null ? T("arc.strongest") : _h1)</h2>
+            <ol class="list">
+                @foreach (var e in _items)
+                {
+                    <li class="sev-@e.Quake.Severity.ToString().ToLowerInvariant()">
+                        <a href="@e.Path(_lang)">
+                            <span class="mag">@e.Quake.Magnitude.ToString("0.0", CultureInfo.InvariantCulture)</span>
+                            <span class="where">@L10n.Place(e.Quake, _lang)</span>
+                            <span class="when">@L10n.LocalTime(e.Quake.OccurredAt, _lang).ToString("d MMMM yyyy HH:mm", Culture) · @e.Quake.DepthKm.ToString("0.#", CultureInfo.InvariantCulture) km · @e.Quake.Provider</span>
+                        </a>
+                    </li>
+                }
+            </ol>
+        }
+        else if (_total == 0)
+        {
+            <p class="sub">@T("arc.empty")</p>
+        }
+
+        @if (_pages > 1)
+        {
+            <nav class="arc-pager" aria-label="@L10n.T(_lang, "arc.page", _page, _pages)">
+                @if (_page > 1)
+                {
+                    <a class="btn ghost" href="@PathFor(_lang, _page - 1)" rel="prev">@T("arc.newer")</a>
+                }
+                <span>@L10n.T(_lang, "arc.page", _page, _pages)</span>
+                @if (_page < _pages)
+                {
+                    <a class="btn ghost" href="@PathFor(_lang, _page + 1)" rel="next">@T("arc.older")</a>
+                }
+            </nav>
+        }
+
+        <p class="disclaimer">@T("detail.disclaimer")</p>
+    </main>
+}
+
+@code {
+    private const int PageSize = 50;
+
+    [Parameter] public int? Year { get; set; }
+    [Parameter] public int? Month { get; set; }
+    [SupplyParameterFromQuery(Name = "sayfa")] public int? SayfaQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? PageQuery { get; set; }
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    private bool _ready;
+    private string _lang = L10n.Tr;
+    private int _page = 1;
+    private int _pages = 1;
+    private int _total;
+    private string _title = "";
+    private string _h1 = "";
+    private string _lead = "";
+    private string _description = "";
+    private string _baseUrl = "";
+    private IReadOnlyList<(int Year, int Month, int Count, DateTimeOffset LastModified)> _months = [];
+    private List<(int Year, int Count)> _years = [];
+    private IReadOnlyList<ArchivedQuake> _items = [];
+
+    private CultureInfo Culture => L10n.Culture(_lang);
+    private string T(string key) => L10n.T(_lang, key);
+    private string MonthOnly(int month) => Culture.DateTimeFormat.GetMonthName(month);
+    private string MonthName(int year, int month) => new DateTime(year, month, 1).ToString("MMMM yyyy", Culture);
+
+    private string PathFor(string lang, int page)
+    {
+        var path = Month is { } m ? ArchiveSlug.MonthPath(Year!.Value, m, lang)
+            : Year is { } y ? ArchiveSlug.YearPath(y, lang)
+            : ArchiveSlug.IndexPath(lang);
+        return page > 1 ? $"{path}?{(lang == L10n.En ? "page" : "sayfa")}={page.ToString(CultureInfo.InvariantCulture)}" : path;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lang = L10n.FromPath(new Uri(Nav.Uri).AbsolutePath);
+        if (Year is { } y0 && (y0 < 1900 || y0 > 2200) || Month is { } m0 && (m0 < 1 || m0 > 12))
+        {
+            Nav.NotFound();
+            return;
+        }
+
+        _page = Math.Max(1, (_lang == L10n.En ? PageQuery : SayfaQuery) ?? 1);
+        _months = await Archive.MonthsAsync();
+        _years = _months.GroupBy(m => m.Year).Select(g => (g.Key, g.Sum(m => m.Count))).OrderByDescending(g => g.Key).ToList();
+        var o = Archive.Options;
+        var app = L10n.AppName(_lang);
+        var t1 = o.MinMagnitudeRegion.ToString("0.#", CultureInfo.InvariantCulture);
+        var t2 = o.MinMagnitudeWorld.ToString("0.#", CultureInfo.InvariantCulture);
+
+        if (Year is null)
+        {
+            (_items, _total) = await Archive.ListAsync(page: _page, pageSize: PageSize);
+            _pages = Math.Max(1, (_total + PageSize - 1) / PageSize);
+            _h1 = T("arc.h1");
+            _title = L10n.T(_lang, "arc.index.title", t1, t2, app);
+            _lead = L10n.T(_lang, "arc.index.lead", t1, t2);
+        }
+        else if (Month is null)
+        {
+            _total = _months.Where(m => m.Year == Year).Sum(m => m.Count);
+            if (_total == 0)
+            {
+                Nav.NotFound();
+                return;
+            }
+
+            // The year page lists months; its own list is the year's strongest events.
+            var (all, _) = await Archive.ListAsync(year: Year, pageSize: 50_000);
+            _items = all.OrderByDescending(e => e.Quake.Magnitude).ThenByDescending(e => e.Quake.OccurredAt).Take(20).ToList();
+            _page = 1;
+            _h1 = L10n.T(_lang, "arc.year.h1", Year);
+            _title = L10n.T(_lang, "arc.year.title", Year, app);
+            _lead = L10n.T(_lang, "arc.year.lead", Year, _total);
+        }
+        else
+        {
+            (_items, _total) = await Archive.ListAsync(year: Year, month: Month, page: _page, pageSize: PageSize);
+            if (_total == 0)
+            {
+                Nav.NotFound();
+                return;
+            }
+
+            _pages = Math.Max(1, (_total + PageSize - 1) / PageSize);
+            var name = MonthName(Year.Value, Month.Value);
+            _h1 = L10n.T(_lang, "arc.month.h1", name);
+            _title = L10n.T(_lang, "arc.month.title", name, app);
+            _lead = L10n.T(_lang, "arc.month.lead", name, _total);
+        }
+
+        if (_page > _pages)
+        {
+            Nav.NotFound();
+            return;
+        }
+
+        if (_page > 1)
+        {
+            _title = $"{_title} ({L10n.T(_lang, "arc.page", _page, _pages)})";
+        }
+
+        _description = _lead;
+        _baseUrl = HttpContext is null ? (Config["Site:BaseUrl"] ?? "").TrimEnd('/') : QuakeEndpoints.BaseUrl(HttpContext, Config);
+        _ready = true;
+    }
+
+    private string JsonLd()
+    {
+        var crumbs = new List<object>
+        {
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = L10n.AppName(_lang), ["item"] = _baseUrl + L10n.HomePath(_lang) },
+            new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 2, ["name"] = T("arc.h1"), ["item"] = _baseUrl + ArchiveSlug.IndexPath(_lang) },
+        };
+        if (Year is { } y)
+        {
+            crumbs.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 3, ["name"] = y.ToString(CultureInfo.InvariantCulture), ["item"] = _baseUrl + ArchiveSlug.YearPath(y, _lang) });
+        }
+
+        if (Year is { } yy && Month is { } m)
+        {
+            crumbs.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 4, ["name"] = MonthName(yy, m), ["item"] = _baseUrl + ArchiveSlug.MonthPath(yy, m, _lang) });
+        }
+
+        return JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "BreadcrumbList",
+            ["itemListElement"] = crumbs,
+        }).Replace("</", "<\\/");
+    }
+}

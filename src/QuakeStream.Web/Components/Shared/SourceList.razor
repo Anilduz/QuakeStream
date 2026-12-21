@@ -1,0 +1,27 @@
+@* "Kaynaklar / Sources" list for the fault and historic-earthquake pages. *@
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services.History
+
+<section class="sources">
+    <h2>@L10n.T(Lang, "hist.sources")</h2>
+    <ol>
+        @foreach (var s in Sources)
+        {
+            <li>
+                @if (s.Url is { } url)
+                {
+                    <a href="@url" target="_blank" rel="noopener">@s.Title</a>
+                }
+                else
+                {
+                    @s.Title
+                }
+            </li>
+        }
+    </ol>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Source> Sources { get; set; } = [];
+    [Parameter, EditorRequired] public string Lang { get; set; } = L10n.Tr;
+}

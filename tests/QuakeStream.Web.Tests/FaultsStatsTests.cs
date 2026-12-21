@@ -149,7 +149,7 @@ public sealed class FaultsStatsTests : IClassFixture<SiteTests.Factory>
         Assert.Contains("Weekly earthquake statistics", en);
         Assert.Contains("href=\"/en/earthquake/afad/st1\"", en);
 
-        var sitemap = await client.GetStringAsync("/sitemap.xml");
+        var sitemap = await client.GetStringAsync("/sitemap-pages.xml");
         Assert.Contains("https://deprem.example.org/istatistik", sitemap);
         Assert.Contains("https://deprem.example.org/en/statistics", sitemap);
     }

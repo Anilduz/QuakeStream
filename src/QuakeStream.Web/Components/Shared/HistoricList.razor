@@ -1,0 +1,26 @@
+@* Timeline of historic earthquakes: magnitude chip, name, date and provinces. *@
+@using QuakeStream.Web.Localization
+@using QuakeStream.Web.Services.History
+
+<ol class="timeline">
+    @foreach (var q in Items)
+    {
+        <li class="@Sev(q.Magnitude)">
+            <a href="@HistoricQuakes.PagePath(q, Lang)">
+                <span class="tl-mag" title="@q.MagnitudeText">@Chip(q.MagnitudeText)</span>
+                <span class="tl-name">@q.Name.For(Lang)</span>
+                <span class="tl-when"><time datetime="@q.LocalDate.ToString("yyyy-MM-dd")">@q.LocalDate.ToString("d MMMM yyyy", L10n.Culture(Lang))</time> · @string.Join(", ", q.Provinces.Take(4))@(q.Provinces.Length > 4 ? "…" : "")</span>
+            </a>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<HistoricQuakes.HistoricQuake> Items { get; set; } = [];
+    [Parameter, EditorRequired] public string Lang { get; set; } = L10n.Tr;
+
+    /// <summary>Short chip text: the first value ("Mw 7.7 (AFAD), 7.8 (USGS)" → "Mw 7.7").</summary>
+    public static string Chip(string magnitude) => magnitude.Split([" (", ","], 2, StringSplitOptions.None)[0];
+
+    public static string Sev(double m) => m >= 7 ? "sev-major" : m >= 6 ? "sev-strong" : "sev-light";
+}
