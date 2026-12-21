@@ -20,8 +20,8 @@ self.addEventListener('fetch', event => {
 
 self.addEventListener('push', event => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Sarsel', body: event.data?.text() }; }
-  event.waitUntil(self.registration.showNotification(data.title || 'Sarsel', {
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Depremler', body: event.data?.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Depremler', {
     body: data.body || '',
     tag: data.tag,
     icon: '/icons/icon-192.png',

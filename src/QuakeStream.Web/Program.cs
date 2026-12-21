@@ -105,6 +105,8 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompress
 var app = builder.Build();
 
 await app.Services.GetRequiredService<TrafficGuard>().LoadAsync();
+await app.Services.GetRequiredService<QuakeStream.Web.Admin.SiteDomain>().LoadAsync();
+await app.Services.GetRequiredService<QuakeStream.Web.Admin.Turnstile>().LoadAsync();
 await app.Services.GetRequiredService<PushStore>().LoadAsync();
 await app.Services.GetRequiredService<SocialStore>().LoadAsync();
 await app.Services.LoadMailAlertsAsync();
@@ -125,6 +127,9 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
+
+// Old address and www go to the main domain once it is switched on in /cms/alan-adi.
+app.UseSiteDomainRedirect();
 
 // Friendly 404 page for the site; API callers keep plain status codes.
 app.UseWhen(

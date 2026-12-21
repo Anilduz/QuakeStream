@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Sarsel · Canlı deprem haritası",
-  "short_name": "Sarsel",
+  "name": "Depremler · Canlı deprem haritası",
+  "short_name": "Depremler",
   "description": "Türkiye ve dünyadaki depremleri canlı harita üzerinde takip edin.",
   "lang": "tr",
   "dir": "ltr",

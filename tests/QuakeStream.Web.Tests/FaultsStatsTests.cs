@@ -143,7 +143,7 @@ public sealed class FaultsStatsTests : IClassFixture<SiteTests.Factory>
         Assert.Contains("property=\"og:title\"", html);
         Assert.Contains("href=\"/deprem/afad/st1\"", html);
         Assert.Contains("href=\"/il/malatya\"", html);
-        Assert.Contains("Sarsel", html);
+        Assert.Contains("Depremler", html);
 
         var en = await client.GetStringAsync("/en/statistics");
         Assert.Contains("Weekly earthquake statistics", en);

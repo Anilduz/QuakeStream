@@ -399,7 +399,7 @@ public sealed partial class EmailAlertTests : IClassFixture<EmailAlertTests.Fact
         var fields = new Dictionary<string, string>
         {
             ["_handler"] = "mail", ["Input.Host"] = "smtp.example.org", ["Input.Port"] = "587", ["Input.Security"] = "starttls",
-            ["Input.Username"] = "kullanici", ["Input.FromAddress"] = "bildirim@example.org", ["Input.FromName"] = "Sarsel",
+            ["Input.Username"] = "kullanici", ["Input.FromAddress"] = "bildirim@example.org", ["Input.FromName"] = "Depremler",
             ["Input.AdminAddress"] = "yonetim@example.org", ["Input.AlertsEnabled"] = "true",
         };
         fields["__RequestVerificationToken"] = await TokenAsync(client, "/cms/e-posta");

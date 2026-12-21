@@ -1,0 +1,161 @@
+@page "/cms/guvenlik"
+@attribute [Authorize]
+@inject Turnstile Turnstile
+
+<PageTitle>Giriş güvenliği · Depremler yönetim</PageTitle>
+
+<HeadContent>
+    @if (_testSiteKey is not null)
+    {
+        <script src="@Turnstile.ScriptUrl" async defer></script>
+    }
+</HeadContent>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Giriş güvenliği</h1>
+        <p class="adm-muted">Yönetim paneli girişinde Cloudflare Turnstile doğrulaması. Anahtarları Cloudflare panelinde <b>Turnstile, Add widget</b> ile alın; alan adı olarak sitenin adresini (eski ve yeni) ekleyin.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(Turnstile.Active ? "ok" : "muted")">@(Turnstile.Active ? "● Turnstile açık" : "● Turnstile kapalı")</span>
+</div>
+
+@if (Turnstile.EmergencyOff)
+{
+    <p class="adm-alert adm-alert-warn">Sunucu ayarında <code>Admin:TurnstileOff</code> açık; doğrulama devre dışı.</p>
+}
+
+<section class="adm-card adm-narrow">
+    @if (_message is not null)
+    {
+        <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+    }
+
+    <EditForm Model="Input" FormName="turnstile-keys" OnSubmit="SaveAsync" class="adm-form" novalidate>
+        <label class="adm-field">
+            <span>Site anahtarı (site key)</span>
+            <InputText @bind-Value="Input.SiteKey" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="adm-field">
+            <span>Gizli anahtar (secret key) <small>@(string.IsNullOrEmpty(Turnstile.Current.SecretKey) ? "· girilmedi" : "· kayıtlı")</small></span>
+            <InputText type="password" @bind-Value="Input.SecretKey" autocomplete="new-password" placeholder="Değiştirmek için yeni değeri girin" />
+        </label>
+        <p class="adm-muted adm-note">Gizli anahtar sunucudaki veritabanında durur, sayfaya geri yazılmaz. Anahtarlar kaydedilince doğrulama hemen açılmaz; aşağıdaki testten geçince açılır, böylece yanlış anahtar girişinizi kilitlemez.</p>
+        <div class="adm-inline-actions">
+            <button type="submit" class="adm-btn adm-btn-primary">Anahtarları kaydet</button>
+        </div>
+    </EditForm>
+</section>
+
+@if (Turnstile.Current.HasKeys)
+{
+    <section class="adm-card adm-narrow">
+        <h2>@(Turnstile.Current.Enabled ? "Doğrulama açık" : "Test et ve aç")</h2>
+        @if (Turnstile.Current.Enabled)
+        {
+            <p class="adm-muted">Giriş sayfası Turnstile doğrulaması istiyor. Cloudflare'e ulaşılamazsa giriş doğrulamasız yapılır ve bu bir uyarı olarak loglanır.</p>
+            <form method="post" @formname="turnstile-off" @onsubmit="DisableAsync" class="adm-form">
+                <AntiforgeryToken />
+                <div class="adm-inline-actions">
+                    <button type="submit" class="adm-btn adm-btn-ghost">Doğrulamayı kapat</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="adm-muted">Kutucuk onaylanınca düğmeye basın. Kayıtlı gizli anahtarla Cloudflare'e sorulur; başarılı olursa doğrulama girişte açılır.</p>
+            <form method="post" @formname="turnstile-test" @onsubmit="TestAsync" class="adm-form" data-enhance="false">
+                <AntiforgeryToken />
+                <div class="cf-turnstile" data-sitekey="@_testSiteKey" data-language="tr"></div>
+                <div class="adm-inline-actions">
+                    <button type="submit" class="adm-btn adm-btn-primary">Test et ve aç</button>
+                </div>
+            </form>
+        }
+        @if (Turnstile.Current.ChangedAt is { } at)
+        {
+            <p class="adm-muted adm-note">Son değişiklik: @Dashboard.Local(at), @Turnstile.Current.ChangedBy</p>
+        }
+    </section>
+}
+
+<section class="adm-card adm-narrow">
+    <h2>Acil durum</h2>
+    <p class="adm-muted">Doğrulama bir sebeple girişinizi engellerse sunucudaki <code>appsettings.Local.json</code> dosyasına <code>"Admin": { "TurnstileOff": true }</code> ekleyip uygulamayı yeniden başlatın.</p>
+</section>
+
+@code {
+    public sealed class KeysInput
+    {
+        public string? SiteKey { get; set; }
+        public string? SecretKey { get; set; }
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "turnstile-keys")] public KeysInput Input { get; set; } = new();
+
+    private string? _message;
+    private bool _ok;
+    private string? _testSiteKey;
+
+    protected override void OnInitialized()
+    {
+        if (HttpMethods.IsGet(HttpContext.Request.Method) || Input.SiteKey is null)
+        {
+            Input.SiteKey = Turnstile.Current.SiteKey;
+        }
+
+        Refresh();
+    }
+
+    private void Refresh() =>
+        _testSiteKey = Turnstile.Current is { HasKeys: true, Enabled: false } ? Turnstile.Current.SiteKey : null;
+
+    private string? Who => HttpContext.User.Identity?.Name;
+
+    private async Task SaveAsync()
+    {
+        var site = Input.SiteKey?.Trim();
+        var secret = string.IsNullOrWhiteSpace(Input.SecretKey) ? Turnstile.Current.SecretKey : Input.SecretKey.Trim();
+        if (string.IsNullOrEmpty(site) || site.Length > 200 || (secret?.Length ?? 0) > 200)
+        {
+            (_ok, _message) = (false, "Site anahtarını yazın.");
+            return;
+        }
+
+        // New keys always need a fresh test before the sign-in page asks for the check.
+        await Turnstile.SaveAsync(new Turnstile.Settings(site, secret, false, DateTimeOffset.UtcNow, Who));
+        Input.SecretKey = null;
+        (_ok, _message) = (true, string.IsNullOrEmpty(secret) ? "Site anahtarı kaydedildi. Gizli anahtarı da girin." : "Anahtarlar kaydedildi. Şimdi aşağıdan test edip açın.");
+        Refresh();
+    }
+
+    private async Task TestAsync()
+    {
+        var token = HttpContext.Request.Form[Turnstile.ResponseField].ToString();
+        var (outcome, detail) = await Turnstile.VerifyAsync(Turnstile.Current.SecretKey, token, HttpContext.Connection.RemoteIpAddress?.ToString());
+        switch (outcome)
+        {
+            case Turnstile.Outcome.Passed:
+                await Turnstile.SaveAsync(Turnstile.Current with { Enabled = true, ChangedAt = DateTimeOffset.UtcNow, ChangedBy = Who });
+                (_ok, _message) = (true, "Doğrulama başarılı; giriş sayfasında Turnstile açıldı.");
+                break;
+            case Turnstile.Outcome.Unreachable:
+                (_ok, _message) = (false, $"Cloudflare'e ulaşılamadı ({detail}). Biraz sonra tekrar deneyin.");
+                break;
+            default:
+                (_ok, _message) = (false, string.IsNullOrEmpty(token)
+                    ? "Önce kutucuğu onaylayın."
+                    : $"Cloudflare doğrulamayı kabul etmedi ({detail}). Gizli anahtarı ve widget'ın alan adlarını kontrol edin.");
+                break;
+        }
+
+        Refresh();
+    }
+
+    private async Task DisableAsync()
+    {
+        await Turnstile.SaveAsync(Turnstile.Current with { Enabled = false, ChangedAt = DateTimeOffset.UtcNow, ChangedBy = Who });
+        (_ok, _message) = (true, "Doğrulama kapatıldı.");
+        Refresh();
+    }
+}

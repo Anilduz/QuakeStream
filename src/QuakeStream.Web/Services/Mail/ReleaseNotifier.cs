@@ -64,10 +64,10 @@ public sealed partial class ReleaseNotifier(
         }
 
         var started = QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
-        var body = $"Sarsel yeni sürümle açıldı ({started} TSİ). Sürüm: {version}" +
+        var body = $"Depremler yeni sürümle açıldı ({started} TSİ). Sürüm: {version}" +
             (commit is null ? "." : $", değişiklik: https://github.com/Anilduz/QuakeStream/commit/{commit}") +
             (site.Current is { } url ? $" Site: {url}" : "");
-        var sent = await sender.SendAsync([EmailTemplates.Admin(to!, $"Sarsel: yeni sürüm yayında ({started} TSİ)", body)], ct);
+        var sent = await sender.SendAsync([EmailTemplates.Admin(to!, $"Depremler: yeni sürüm yayında ({started} TSİ)", body)], ct);
         if (sent > 0)
         {
             await SettingsTable.SaveAsync(database, Key, new Notified(build, DateTimeOffset.UtcNow), ct);

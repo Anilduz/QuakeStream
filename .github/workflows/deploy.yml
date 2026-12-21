@@ -86,7 +86,7 @@ jobs:
           # never copied out, never touched on restore.
           # Take the backup only while the live site is healthy, so we never overwrite the last
           # good backup with a broken release.
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-all-errors --retry-delay 5 "$SITE_URL/" || true)
+          code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-all-errors --retry-delay 5 "$SITE_URL/" || true)
           echo "Live site before deploy: HTTP $code"
           if [ "$code" != "200" ]; then
             echo "Live site is not healthy; keeping the existing server backup as the rollback point."
@@ -159,7 +159,7 @@ jobs:
         run: |
           # A curl error (DNS, timeout) counts as a failed attempt, not as a failed step.
           for i in 1 2 3 4 5 6 7 8 9 10; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/" || true)
+            code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/" || true)
             echo "Attempt $i: HTTP $code"
             [ "$code" = "200" ] && exit 0
             sleep 10
@@ -200,7 +200,7 @@ jobs:
             echo "::error::Rollback upload failed; the maintenance page stays up." && exit 1
           fi
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/" || true)
+            code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/" || true)
             echo "After rollback, attempt $i: HTTP $code"
             [ "$code" = "200" ] && { echo "::warning::Deploy failed and the previous release was restored."; exit 0; }
             sleep 10

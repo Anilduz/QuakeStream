@@ -91,7 +91,7 @@ public sealed class EmbedTests : IClassFixture<EmbedTests.Factory>
         var client = _factory.CreateClient();
 
         var tr = await client.GetStringAsync("/embed/son-depremler?min=2&province=balikesir&count=500");
-        Assert.Contains(">Sarsel ↗</a>", tr);
+        Assert.Contains(">Depremler ↗</a>", tr);
         Assert.Contains("https://deprem.example.org/deprem/afad/f1", tr);
         Assert.DoesNotContain("/deprem/afad/f2", tr); // below the minimum magnitude
         Assert.DoesNotContain("/deprem/afad/f3", tr); // another province

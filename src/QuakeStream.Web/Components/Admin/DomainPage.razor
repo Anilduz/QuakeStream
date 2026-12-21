@@ -1,0 +1,115 @@
+@page "/cms/alan-adi"
+@attribute [Authorize]
+@inject SiteDomain Domain
+@inject IConfiguration Config
+
+<PageTitle>Alan adı · Depremler yönetim</PageTitle>
+
+<div class="adm-page-head">
+    <div>
+        <h1>Alan adı</h1>
+        <p class="adm-muted">Sitenin ana adresi. Açıkken eski adres ve www, yolu koruyarak kalıcı (301) yönlendirmeyle ana adrese gider; kanonik bağlantılar, site haritası ve beslemeler bu adresi kullanır.</p>
+    </div>
+    <span class="adm-pill adm-pill-@(Domain.Current.Active ? "ok" : "muted")">@(Domain.Current.Active ? $"● {Domain.Current.Host}" : "● Yönlendirme kapalı")</span>
+</div>
+
+<section class="adm-card adm-narrow">
+    @if (_message is not null)
+    {
+        <p class="adm-alert @(_ok ? "adm-alert-ok" : "adm-alert-error")" role="status">@_message</p>
+    }
+
+    <p>Şu anki adres: <code>@(Config["Site:BaseUrl"] ?? "ayarlanmadı")</code></p>
+
+    <EditForm Model="Input" FormName="domain" OnSubmit="SubmitAsync" class="adm-form" novalidate>
+        <label class="adm-field">
+            <span>Ana alan adı</span>
+            <InputText @bind-Value="Input.Host" placeholder="@SiteDomain.Suggested" autocomplete="off" spellcheck="false" />
+        </label>
+        <p class="adm-muted adm-note">Açmadan önce sunucu yeni adresin <code>/healthz</code> sayfasını HTTPS ile açar. Alan adı hostingde bu siteye bağlı değilse ya da SSL sertifikası yoksa yönlendirme açılmaz, site eski adreste çalışmaya devam eder.</p>
+        <div class="adm-inline-actions">
+            @if (Domain.Current.Active)
+            {
+                <button type="submit" name="Input.Action" value="off" class="adm-btn adm-btn-ghost">Yönlendirmeyi kapat</button>
+            }
+            else
+            {
+                <button type="submit" name="Input.Action" value="check" class="adm-btn adm-btn-ghost">Yalnızca kontrol et</button>
+                <button type="submit" name="Input.Action" value="on" class="adm-btn adm-btn-primary">Kontrol et ve yönlendirmeyi aç</button>
+            }
+        </div>
+    </EditForm>
+    @if (Domain.Current.ChangedAt is { } at)
+    {
+        <p class="adm-muted adm-note">Son değişiklik: @Dashboard.Local(at), @Domain.Current.ChangedBy</p>
+    }
+</section>
+
+<section class="adm-card adm-narrow">
+    <h2>Yeni alan adını hostinge bağlama</h2>
+    <ol class="adm-steps">
+        <li>Plesk'te bu sitenin aboneliğinde <b>Alan Adı Takma Adı Ekle</b> (Add Domain Alias) ile <code>@(Input.Host ?? SiteDomain.Suggested)</code> adını ekleyin. Site klasörü ve FTP aynı kalır.</li>
+        <li>Alan adının DNS'i hostingin ad sunucularını ya da sunucunun IP adresini göstermeli (Plesk'teki DNS ayarlarında görünür).</li>
+        <li>Plesk'te <b>SSL/TLS Sertifikaları</b> bölümünden Let's Encrypt ile sertifikaya yeni adı ve www'sunu da ekleyin.</li>
+        <li>Bu sayfada <b>Kontrol et ve yönlendirmeyi aç</b> düğmesine basın.</li>
+        <li>Search Console'a yeni alan adını ekleyip <b>Adres değişikliği</b> aracıyla eski adresten taşındığını bildirin.</li>
+    </ol>
+</section>
+
+@code {
+    public sealed class DomainInput
+    {
+        public string? Host { get; set; }
+        public string? Action { get; set; }
+    }
+
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public DomainInput Input { get; set; } = new();
+
+    private string? _message;
+    private bool _ok;
+
+    protected override void OnInitialized()
+    {
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            Input.Host = Domain.Current.Host ?? SiteDomain.Suggested;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        var who = HttpContext.User.Identity?.Name;
+        if (Input.Action == "off")
+        {
+            await Domain.SaveAsync(Domain.Current with { Active = false, ChangedAt = DateTimeOffset.UtcNow, ChangedBy = who });
+            (_ok, _message) = (true, "Yönlendirme kapatıldı; site eski adresinde çalışıyor.");
+            Input.Host = Domain.Current.Host;
+            return;
+        }
+
+        if (SiteDomain.Normalize(Input.Host) is not { } host)
+        {
+            (_ok, _message) = (false, "Geçerli bir alan adı yazın, örneğin " + SiteDomain.Suggested + ".");
+            return;
+        }
+
+        Input.Host = host;
+        var problem = await Domain.CheckAsync(host);
+        if (problem is not null)
+        {
+            (_ok, _message) = (false, problem + " Yönlendirme açılmadı.");
+            return;
+        }
+
+        if (Input.Action == "on")
+        {
+            await Domain.SaveAsync(new SiteDomain.Settings(host, true, DateTimeOffset.UtcNow, who));
+            (_ok, _message) = (true, $"https://{host} yanıt verdi; yönlendirme açıldı. Eski adres artık buraya yönleniyor.");
+        }
+        else
+        {
+            (_ok, _message) = (true, $"https://{host} yanıt verdi. Yönlendirmeyi açabilirsiniz.");
+        }
+    }
+}

@@ -6,10 +6,16 @@
 @inject AdminAccounts Accounts
 @inject NavigationManager Nav
 @inject QuakeStream.Web.Services.LocalSettingsProblem LocalSettingsProblem
+@inject Turnstile Turnstile
 
-<PageTitle>Giriş · Sarsel yönetim</PageTitle>
+<PageTitle>Giriş · Depremler yönetim</PageTitle>
 
 <h1>Giriş yap</h1>
+
+@if (Turnstile.Active)
+{
+    <HeadContent><script src="@Turnstile.ScriptUrl" async defer></script></HeadContent>
+}
 
 @if (_storageError)
 {
@@ -50,6 +56,10 @@ else
             <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
             <ValidationMessage For="() => Input.Password" class="adm-invalid" />
         </label>
+        @if (Turnstile.Active)
+        {
+            <div class="cf-turnstile adm-turnstile" data-sitekey="@Turnstile.Current.SiteKey" data-language="tr"></div>
+        }
         <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Giriş yap</button>
     </EditForm>
 }
@@ -94,6 +104,18 @@ else
 
     private async Task SignInAsync()
     {
+        if (Turnstile.Active)
+        {
+            var token = HttpContext.Request.Form[Turnstile.ResponseField].ToString();
+            var (outcome, _) = await Turnstile.VerifyAsync(Turnstile.Current.SecretKey, token, HttpContext.Connection.RemoteIpAddress?.ToString());
+            // Unreachable: Cloudflare is down or blocked; let the password decide rather than lock the admin out.
+            if (outcome == Turnstile.Outcome.Failed)
+            {
+                _error = string.IsNullOrEmpty(token) ? "Önce \"insan olduğunuzu doğrulayın\" kutucuğunu onaylayın." : "Güvenlik doğrulaması geçmedi. Kutucuğu yeniden onaylayıp tekrar deneyin.";
+                return;
+            }
+        }
+
         var (result, stamp) = await Accounts.VerifyAsync(Input.Username, Input.Password);
         switch (result)
         {

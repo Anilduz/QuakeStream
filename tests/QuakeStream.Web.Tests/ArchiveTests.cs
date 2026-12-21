@@ -191,7 +191,7 @@ public sealed partial class ArchiveTests : IClassFixture<ArchiveTests.Factory>
 
         var html = await client.GetStringAsync("/deprem/2026-11-03-malatya-yesilyurt-4-7");
 
-        Assert.Contains("<title>3 Kasım 2026 Malatya depremi: M4.7, Yeşilyurt · Sarsel</title>", html);
+        Assert.Contains("<title>3 Kasım 2026 Malatya depremi: M4.7, Yeşilyurt · Depremler</title>", html);
         Assert.Contains("<link rel=\"canonical\" href=\"https://deprem.example.org/deprem/2026-11-03-malatya-yesilyurt-4-7\"", html);
         Assert.Contains("hreflang=\"en\" href=\"https://deprem.example.org/en/earthquake/2026-11-03-malatya-yesilyurt-4-7\"", html);
         Assert.Contains("15:00 TSİ", html);

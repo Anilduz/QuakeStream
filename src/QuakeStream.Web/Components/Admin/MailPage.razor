@@ -7,7 +7,7 @@
 @inject IMailSender Sender
 @inject TimeProvider Time
 
-<PageTitle>E-posta · Sarsel yönetim</PageTitle>
+<PageTitle>E-posta · Depremler yönetim</PageTitle>
 
 <div class="adm-page-head">
     <div>
@@ -82,7 +82,7 @@
             </label>
             <label class="adm-field">
                 <span>Gönderen adı</span>
-                <InputText @bind-Value="Input.FromName" autocomplete="off" placeholder="Sarsel" />
+                <InputText @bind-Value="Input.FromName" autocomplete="off" placeholder="Depremler" />
             </label>
             <label class="adm-field">
                 <span>Yönetici uyarı adresi <small>(kaynak kesintileri)</small></span>
@@ -242,7 +242,7 @@
 
         try
         {
-            var sent = await Sender.SendAsync([EmailTemplates.Admin(to!, "Sarsel: deneme e-postası",
+            var sent = await Sender.SendAsync([EmailTemplates.Admin(to!, "Depremler: deneme e-postası",
                 $"Bu, yönetim panelinden gönderilen bir deneme e-postasıdır ({QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(Time.GetUtcNow()).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} TSİ). SMTP ayarları çalışıyor.")]);
             _testOk = sent == 1;
             _testMessage = sent == 1 ? $"Deneme e-postası {to} adresine gönderildi." : "Sunucu alıcıyı kabul etmedi: " + (Store.Stats().LastError ?? "bilinmeyen hata");
