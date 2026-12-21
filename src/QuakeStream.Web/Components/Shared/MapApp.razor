@@ -316,6 +316,7 @@
 
         <footer>
             @T("footer.data")<br />
+            <a href="@QuakeStream.Web.Services.Places.QuakeNow.PagePath(_lang)">@T("now.link")</a> ·
             <a href="@Provinces.IndexPath(_lang)">@T("provs.link")</a> · <a href="@WeeklyStats.PagePath(_lang)">@T("wk.link")</a> · <a href="@(_lang == L10n.En ? "/en/notifications" : "/bildirimler")">@T("push.short")</a> · <a href="@L10n.PrivacyPath(_lang)">@T("privacy")</a> · <a href="@(_lang == L10n.En ? "/feed.xml?lang=en" : "/feed.xml")">RSS</a> ·
             <a href="/openapi/v1.json">API</a> · <a href="@(_lang == L10n.En ? "/en/embed" : "/gomulebilir")" data-enhance-nav="false">@T("embed.link")</a> · <a href="https://github.com/Anilduz/QuakeStream" rel="noopener">GitHub</a>
             @if (Analytics.Current.GtmId is not null)

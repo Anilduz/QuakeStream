@@ -23,13 +23,13 @@ public static class SiteEndpoints
             var quakes = services.GetService<QuakeQueryService>() is { } service
                 ? await service.QueryAsync(query, ct)
                 : query.Apply(feed.Snapshot());
-            return Results.Text(BuildSitemap(QuakeEndpoints.BaseUrl(http, config), quakes), "application/xml", Encoding.UTF8);
+            return Results.Text(BuildSitemap(QuakeEndpoints.BaseUrl(http, config), quakes, Places.PlaceSitemap.Entries(feed.Snapshot())), "application/xml", Encoding.UTF8);
         }).ExcludeFromDescription();
 
         return app;
     }
 
-    private static string BuildSitemap(string baseUrl, IReadOnlyList<QuakeStream.Core.Earthquake> quakes)
+    private static string BuildSitemap(string baseUrl, IReadOnlyList<QuakeStream.Core.Earthquake> quakes, IReadOnlyList<Places.PlaceSitemap.Entry>? places = null)
     {
         const string ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
         const string xhtml = "http://www.w3.org/1999/xhtml";
@@ -79,6 +79,12 @@ public static class SiteEndpoints
             foreach (var p in Provinces.All.Where(active.Contains))
             {
                 Pair(Provinces.PagePath(p, L10n.Tr), Provinces.PagePath(p, L10n.En), null, "daily");
+            }
+
+            // places: "deprem mi oldu?" pages and active districts.
+            foreach (var e in places ?? [])
+            {
+                Pair(e.TrPath, e.EnPath, null, e.ChangeFreq);
             }
 
             Pair(L10n.PrivacyPath(L10n.Tr), L10n.PrivacyPath(L10n.En), null, "yearly");
