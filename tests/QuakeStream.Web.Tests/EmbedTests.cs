@@ -1,9 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using QuakeStream.Core;
 using QuakeStream.Web.Admin;
 using QuakeStream.Web.Services;
@@ -17,24 +14,7 @@ public sealed class EmbedTests : IClassFixture<EmbedTests.Factory>
 
     public EmbedTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
-    {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-embed-").FullName;
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-            builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
-                .ConfigureServices(services => services.RemoveAll<IHostedService>());
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
-    }
+    public sealed class Factory : TestHost;
 
     internal static void Seed(IServiceProvider services, params Earthquake[] quakes)
     {
@@ -176,25 +156,12 @@ public sealed class ApiRateLimitTests : IClassFixture<ApiRateLimitTests.Factory>
 
     public ApiRateLimitTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
+    public sealed class Factory : TestHost
     {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-ratelimit-").FullName;
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void Configure(IWebHostBuilder builder) =>
             builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("PublicApi:PermitLimit", "3")
-                .UseSetting("PublicApi:WindowSeconds", "60")
-                .ConfigureServices(services => services.RemoveAll<IHostedService>());
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
+                .UseSetting("PublicApi:WindowSeconds", "60");
     }
 
     [Fact]

@@ -49,7 +49,7 @@
             <a href="/cms/bakim/onizleme?lang=en" target="_blank" rel="noopener">English</a>
             @if (_state.ChangedAt is { } at)
             {
-                <span> · Son değişiklik: @Dashboard.Local(at), @_state.ChangedBy</span>
+                <span> · Son değişiklik: @QuakeText.TurkeyText(at, withYear: false), @_state.ChangedBy</span>
             }
         </p>
         @if (Store.MemoryOnly)

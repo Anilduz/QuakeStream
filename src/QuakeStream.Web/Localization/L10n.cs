@@ -93,7 +93,6 @@ public static class L10n
         ["minmag"] = ("Min. büyüklük:", "Min. magnitude:"),
         ["country"] = ("Ülke", "Country"),
         ["country.all"] = ("Tüm dünya", "Whole world"),
-        ["country.sea"] = ("Deniz / okyanus", "Sea / ocean"),
         ["depth"] = ("Derinlik", "Depth"),
         ["depth.all"] = ("Tümü", "All"),
         ["depth.shallow"] = ("0–10 km (sığ)", "0–10 km (shallow)"),
@@ -152,9 +151,7 @@ public static class L10n
             "Your browser shows a notification when an earthquake of the size and region you choose is recorded. It works even when the site is closed. Browser notifications need no sign-up, e-mail or location."),
         ["push.region"] = ("Bölge", "Region"),
         ["push.region.tr"] = ("Türkiye ve yakın çevresi", "Türkiye and nearby"),
-        ["push.region.province"] = ("Yalnızca bir il", "One province only"),
         ["push.region.world"] = ("Tüm dünya (büyük depremler)", "Worldwide (large earthquakes)"),
-        ["push.province"] = ("İl", "Province"),
         ["push.min"] = ("En az büyüklük", "Minimum magnitude"),
         ["push.consent"] = ("Deprem bildirimi gönderilebilmesi için tarayıcımın oluşturduğu abonelik bilgisinin ve seçtiğim ayarların işlenmesine ve bu bilginin tarayıcımın bildirim hizmeti aracılığıyla yurt dışına aktarılmasına, {0} açıklandığı şekilde açık rıza veriyorum.",
             "I give my explicit consent to the processing of the subscription created by my browser and my chosen settings in order to receive earthquake alerts, and to their transfer abroad through my browser's push service, as described in the {0}."),
@@ -228,7 +225,6 @@ public static class L10n
         ["notfound.title"] = ("Sayfa bulunamadı", "Page not found"),
         ["notfound.text"] = ("Aradığınız sayfa yok ya da taşınmış olabilir.", "The page you are looking for does not exist or has moved."),
         ["lang.switch"] = ("English", "Türkçe"),
-        ["home"] = ("Ana sayfa", "Home"),
 
         // alerts
         ["alerts.region.provinces"] = ("Seçtiğim iller", "Selected provinces"),

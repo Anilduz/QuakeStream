@@ -65,7 +65,7 @@
 
         <footer class="adm-foot">
             <span>Depremler · v@(Version)</span>
-            <span>Sunucu saati: @QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) TSİ</span>
+            <span>Sunucu saati: @QuakeText.TurkeyText(DateTimeOffset.UtcNow) TSİ</span>
             <span><a href="/aydinlatma-metni" target="_blank" rel="noopener">Aydınlatma metni</a> · <a href="https://github.com/Anilduz/QuakeStream" target="_blank" rel="noopener">GitHub</a></span>
         </footer>
     </div>
@@ -117,21 +117,6 @@
     private string Current(string href, bool exact = false) =>
         (exact ? Path == href : Path == href || Path.StartsWith(href + "/", StringComparison.Ordinal)) ? "page" : "false";
 
-    private string Section => Path switch
-    {
-        "/cms/kaynaklar" => "Veri kaynakları",
-        "/cms/bakim" => "Bakım modu",
-        "/cms/analitik" => "Analitik ve SEO",
-        "/cms/indexnow" => "IndexNow",
-        "/cms/trafik" => "Yoğun trafik",
-        "/cms/bildirimler" => "Bildirimler",
-        "/cms/paylasim" => "Telegram ve X",
-        "/cms/e-posta" => "E-posta",
-        "/cms/hissettim" => "Hissettim bildirimleri",
-        "/cms/yeniden-baslat" => "Yeniden başlat",
-        "/cms/loglar" => "Loglar",
-        "/cms/hatalar" => "Hata logları",
-        "/cms/sifre" => "Şifre",
-        _ => "Özet",
-    };
+    private string Section => Path == "/cms/hissettim" ? "Hissettim bildirimleri"
+        : Menu.SelectMany(g => g.Items).FirstOrDefault(i => i.Href == Path)?.Label ?? "Özet";
 }

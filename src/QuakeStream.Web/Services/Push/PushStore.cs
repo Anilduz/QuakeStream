@@ -74,7 +74,7 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
                 await SettingsTable.SaveAsync(database, "push.vapid", _keys, ct);
             }
         }
-        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex.IsStorageFailure())
         {
             logger.LogWarning(ex, "Push settings could not be loaded; push notifications are off");
             _keys = null;
@@ -229,9 +229,18 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
 
     private async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        var c = await database.OpenAsync(ct);
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = database.CreateTable("push_subscriptions", """
+        var c = await database.OpenAsync(Schema(database), ct);
+        if (!_migrated)
+        {
+            // Tables created before the provinces column (several provinces per subscription) get it added in place.
+            await database.AddColumnIfMissingAsync(c, "push_subscriptions", "provinces", "{text} NULL", ct);
+            _migrated = true;
+        }
+
+        return c;
+    }
+
+    internal static string Schema(QuakeDatabase database) => database.CreateTable("push_subscriptions", """
                 endpoint      {url} PRIMARY KEY,
                 p256dh        {key} NOT NULL,
                 auth          {key} NOT NULL,
@@ -240,17 +249,8 @@ public sealed class PushStore(QuakeDatabase database, ILogger<PushStore> logger)
                 province      {key} NULL,
                 lang          {key} NOT NULL,
                 consent_at    {int} NOT NULL,
-                failures      {int} NOT NULL DEFAULT 0
+                failures      {int} NOT NULL DEFAULT 0,
+                provinces     {text} NULL
             """)
             + database.CreateIndex("ix_push_min", "push_subscriptions", "min_magnitude");
-        await cmd.ExecuteNonQueryAsync(ct);
-        if (!_migrated)
-        {
-            // Several provinces per subscription: tables created before this column get it added in place.
-            await database.AddColumnIfMissingAsync(c, "push_subscriptions", "provinces", "{text} NULL", ct);
-            _migrated = true;
-        }
-
-        return c;
-    }
 }

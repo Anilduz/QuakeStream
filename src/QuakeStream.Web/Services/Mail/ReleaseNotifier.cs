@@ -63,7 +63,7 @@ public sealed partial class ReleaseNotifier(
             return false;
         }
 
-        var started = QuakeText.ToTurkeyTime(DateTimeOffset.UtcNow).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+        var started = QuakeText.TurkeyText(DateTimeOffset.UtcNow);
         var body = $"Depremler yeni sürümle açıldı ({started} TSİ). Sürüm: {version}" +
             (commit is null ? "." : $", değişiklik: https://github.com/Anilduz/QuakeStream/commit/{commit}") +
             (site.Current is { } url ? $" Site: {url}" : "");

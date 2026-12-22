@@ -41,7 +41,7 @@
     </EditForm>
     @if (Domain.Current.ChangedAt is { } at)
     {
-        <p class="adm-muted adm-note">Son değişiklik: @Dashboard.Local(at), @Domain.Current.ChangedBy</p>
+        <p class="adm-muted adm-note">Son değişiklik: @QuakeText.TurkeyText(at, withYear: false), @Domain.Current.ChangedBy</p>
     }
 </section>
 

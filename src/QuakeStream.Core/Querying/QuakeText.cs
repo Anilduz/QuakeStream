@@ -11,6 +11,10 @@ public static class QuakeText
 
     public static DateTimeOffset ToTurkeyTime(DateTimeOffset value) => value.ToOffset(TurkeyOffset);
 
+    /// <summary>Türkiye time as "dd.MM.yyyy HH:mm" (or "dd.MM HH:mm" without the year), for the admin panel and notices.</summary>
+    public static string TurkeyText(DateTimeOffset value, bool withYear = true) =>
+        ToTurkeyTime(value).ToString(withYear ? "dd.MM.yyyy HH:mm" : "dd.MM HH:mm", CultureInfo.InvariantCulture);
+
     /// <summary>
     /// The province of an event: AFAD sends it, other providers put it in parentheses at the end
     /// of the location ("SINDIRGI (BALIKESIR)").

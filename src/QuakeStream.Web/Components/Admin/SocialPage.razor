@@ -21,7 +21,7 @@
         var st = Store.Status(key);
         <div class="adm-stat">
             <span>@name</span><b>@(ready ? st.Posted.ToString(CultureInfo.InvariantCulture) : "Kapalı")</b>
-            <small>@(st.LastError is { } e && (st.LastPostAt is null || st.LastErrorAt > st.LastPostAt) ? "Son hata: " + e : st.LastPostAt is { } t ? "son paylaşım " + Tsi(t) : ready ? "paylaşım bekleniyor" : "anahtar girilmedi ya da kapalı")</small>
+            <small>@(st.LastError is { } e && (st.LastPostAt is null || st.LastErrorAt > st.LastPostAt) ? "Son hata: " + e : st.LastPostAt is { } t ? "son paylaşım " + QuakeText.TurkeyText(t, withYear: false) : ready ? "paylaşım bekleniyor" : "anahtar girilmedi ya da kapalı")</small>
         </div>
     }
 </section>
@@ -200,5 +200,4 @@
     private string SecretState(string? saved, string configKey) =>
         Store.FromConfig(configKey) ? "· ayar dosyasından geliyor" : string.IsNullOrEmpty(saved) ? "· girilmedi" : "· kayıtlı";
 
-    private static string Tsi(DateTimeOffset t) => t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
 }

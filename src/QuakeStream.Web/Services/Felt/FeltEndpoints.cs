@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
-using System.Data.Common;
+using QuakeStream.Core.Storage;
 using QuakeStream.Core;
 using QuakeStream.Core.Querying;
 using QuakeStream.Web.Localization;
@@ -218,7 +218,7 @@ public static class FeltEndpoints
                 return FeltResult.Unavailable;
             }
         }
-        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex.IsStorageFailure())
         {
             loggers.CreateLogger(typeof(FeltEndpoints)).LogWarning(ex, "Felt report could not be saved");
             return FeltResult.Unavailable;

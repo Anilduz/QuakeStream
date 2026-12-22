@@ -20,7 +20,6 @@ public sealed partial class QuakeArchive(QuakeDatabase database, IOptions<Archiv
     private readonly SemaphoreSlim _write = new(1, 1);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Generation, DateTimeOffset At, object? Value)> _cache = new(StringComparer.Ordinal);
     private long _generation;
-    private volatile bool _ready;
 
     public ArchiveOptions Options => options.Value;
 
@@ -381,7 +380,7 @@ public sealed partial class QuakeArchive(QuakeDatabase database, IOptions<Archiv
     /// </summary>
     private async Task<T?> ReadAsync<T>(string key, Func<DbConnection, DbTransaction?, Task<T>> read, CancellationToken ct)
     {
-        if (!IsAvailable || !database.MayHaveData)
+        if (!database.MayHaveData)
         {
             return default;
         }
@@ -405,51 +404,41 @@ public sealed partial class QuakeArchive(QuakeDatabase database, IOptions<Archiv
             _cache[key] = (generation, now, value);
             return value;
         }
-        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex.IsStorageFailure())
         {
             LogReadFailed(ex);
             return default;
         }
     }
 
-    private async Task<DbConnection> OpenAsync(CancellationToken ct)
-    {
-        var c = await database.OpenAsync(ct);
-        if (!_ready)
-        {
-            await using var cmd = c.CreateCommand();
-            cmd.CommandText = database.CreateTable("quake_archive", """
-                    id             {id},
-                    slug           {key} NOT NULL UNIQUE,
-                    quake_id       {key} NOT NULL,
-                    provider       {key} NOT NULL,
-                    occurred_at    {int} NOT NULL,
-                    magnitude      {real} NOT NULL,
-                    magnitude_type {key} NOT NULL,
-                    depth_km       {real} NOT NULL,
-                    latitude       {real} NOT NULL,
-                    longitude      {real} NOT NULL,
-                    location       {text} NOT NULL,
-                    province       {key} NULL,
-                    district       {key} NULL,
-                    country        {key} NULL,
-                    province_key   {key} NOT NULL DEFAULT '',
-                    year           {int} NOT NULL,
-                    month          {int} NOT NULL,
-                    created_at     {int} NOT NULL,
-                    updated_at     {int} NOT NULL
-                """)
-                + database.CreateIndex("ix_quake_archive_occurred_at", "quake_archive", "occurred_at DESC")
-                + database.CreateIndex("ix_quake_archive_month", "quake_archive", "year, month, occurred_at DESC")
-                + database.CreateIndex("ix_quake_archive_province", "quake_archive", "province_key, magnitude DESC")
-                + database.CreateTable("quake_archive_ids", "quake_id {key} PRIMARY KEY, archive_id {int} NOT NULL")
-                + database.CreateTable("quake_archive_slugs", "slug {key} PRIMARY KEY, archive_id {int} NOT NULL");
-            await cmd.ExecuteNonQueryAsync(ct);
-            _ready = true;
-        }
+    private Task<DbConnection> OpenAsync(CancellationToken ct) => database.OpenAsync(Schema(database), ct);
 
-        return c;
-    }
+    internal static string Schema(QuakeDatabase database) => database.CreateTable("quake_archive", """
+                id             {id},
+                slug           {key} NOT NULL UNIQUE,
+                quake_id       {key} NOT NULL,
+                provider       {key} NOT NULL,
+                occurred_at    {int} NOT NULL,
+                magnitude      {real} NOT NULL,
+                magnitude_type {key} NOT NULL,
+                depth_km       {real} NOT NULL,
+                latitude       {real} NOT NULL,
+                longitude      {real} NOT NULL,
+                location       {text} NOT NULL,
+                province       {key} NULL,
+                district       {key} NULL,
+                country        {key} NULL,
+                province_key   {key} NOT NULL DEFAULT '',
+                year           {int} NOT NULL,
+                month          {int} NOT NULL,
+                created_at     {int} NOT NULL,
+                updated_at     {int} NOT NULL
+            """)
+            + database.CreateIndex("ix_quake_archive_occurred_at", "quake_archive", "occurred_at DESC")
+            + database.CreateIndex("ix_quake_archive_month", "quake_archive", "year, month, occurred_at DESC")
+            + database.CreateIndex("ix_quake_archive_province", "quake_archive", "province_key, magnitude DESC")
+            + database.CreateTable("quake_archive_ids", "quake_id {key} PRIMARY KEY, archive_id {int} NOT NULL")
+            + database.CreateTable("quake_archive_slugs", "slug {key} PRIMARY KEY, archive_id {int} NOT NULL");
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Earthquake archive could not be read")]
     private partial void LogReadFailed(Exception ex);

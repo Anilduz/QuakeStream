@@ -4,10 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using QuakeStream.Core;
 using QuakeStream.Core.Storage;
 using QuakeStream.Web.Services;
@@ -24,26 +21,13 @@ public sealed partial class FeltTests : IClassFixture<FeltTests.Factory>
 
     public FeltTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
+    public sealed class Factory : TestHost
     {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-felt-").FullName;
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void Configure(IWebHostBuilder builder) =>
             builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)
-                .UseSetting("Felt:PerAddressPerHour", "1000")
-                .ConfigureServices(services => services.RemoveAll<IHostedService>());
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
+                .UseSetting("Felt:PerAddressPerHour", "1000");
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]

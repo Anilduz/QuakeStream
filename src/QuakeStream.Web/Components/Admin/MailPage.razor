@@ -25,8 +25,8 @@
     <div class="adm-stat"><span>Türkiye</span><b>@_counts.Turkey</b><small>tüm Türkiye</small></div>
     <div class="adm-stat"><span>Seçili iller</span><b>@_counts.Provinces</b><small>il seçenler</small></div>
     <div class="adm-stat"><span>Dünya</span><b>@_counts.World</b><small>büyük depremler</small></div>
-    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + Tsi(t) : "uygulama açıldığından beri")</small></div>
-    <div class="adm-stat"><span>Başarısız</span><b>@_stats.Failed</b><small>@(_stats.LastError is { } e ? e + (_stats.LastErrorAt is { } at ? " · " + Tsi(at) : "") : "hata yok")</small></div>
+    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + QuakeText.TurkeyText(t, withYear: false) : "uygulama açıldığından beri")</small></div>
+    <div class="adm-stat"><span>Başarısız</span><b>@_stats.Failed</b><small>@(_stats.LastError is { } e ? e + (_stats.LastErrorAt is { } at ? " · " + QuakeText.TurkeyText(at, withYear: false) : "") : "hata yok")</small></div>
 </section>
 
 <section class="adm-card adm-narrow">
@@ -243,7 +243,7 @@
         try
         {
             var sent = await Sender.SendAsync([EmailTemplates.Admin(to!, "Depremler: deneme e-postası",
-                $"Bu, yönetim panelinden gönderilen bir deneme e-postasıdır ({QuakeStream.Core.Querying.QuakeText.ToTurkeyTime(Time.GetUtcNow()).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} TSİ). SMTP ayarları çalışıyor.")]);
+                $"Bu, yönetim panelinden gönderilen bir deneme e-postasıdır ({QuakeText.TurkeyText(Time.GetUtcNow())} TSİ). SMTP ayarları çalışıyor.")]);
             _testOk = sent == 1;
             _testMessage = sent == 1 ? $"Deneme e-postası {to} adresine gönderildi." : "Sunucu alıcıyı kabul etmedi: " + (Store.Stats().LastError ?? "bilinmeyen hata");
         }
@@ -256,5 +256,4 @@
         await RefreshAsync();
     }
 
-    private static string Tsi(DateTimeOffset t) => t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
 }

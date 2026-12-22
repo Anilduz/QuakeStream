@@ -32,7 +32,7 @@ else
     </div>
 
     <section class="adm-stats">
-        <div class="adm-stat"><span>Çalışma süresi</span><b>@Uptime()</b><small>son başlangıç @Started.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</small></div>
+        <div class="adm-stat"><span>Çalışma süresi</span><b>@RuntimeHistory.Format(DateTimeOffset.UtcNow - Started)</b><small>son başlangıç @QuakeText.TurkeyText(Started)</small></div>
         <div class="adm-stat"><span>Bellek</span><b>@((Environment.WorkingSet / 1024 / 1024).ToString(CultureInfo.InvariantCulture)) MB</b><small>uygulama süreci</small></div>
     </section>
 
@@ -60,12 +60,6 @@ else
     private string? _error;
 
     private static DateTimeOffset Started => Process.GetCurrentProcess().StartTime.ToUniversalTime();
-
-    private static string Uptime()
-    {
-        var t = DateTimeOffset.UtcNow - Started;
-        return t.TotalDays >= 1 ? $"{(int)t.TotalDays} gün {t.Hours} sa" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} sa {t.Minutes} dk" : $"{Math.Max(0, t.Minutes)} dk";
-    }
 
     private void Restart()
     {

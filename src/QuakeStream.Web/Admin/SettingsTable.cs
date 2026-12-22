@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -14,8 +13,7 @@ public static class SettingsTable
             return default;
         }
 
-        await using var c = await database.OpenAsync(ct);
-        await EnsureAsync(database, c, ct);
+        await using var c = await database.OpenAsync(Schema(database), ct);
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT \"value\" FROM settings WHERE \"key\" = @key";
         cmd.Param("key", key);
@@ -30,8 +28,7 @@ public static class SettingsTable
             return false;
         }
 
-        await using var c = await database.OpenAsync(ct);
-        await EnsureAsync(database, c, ct);
+        await using var c = await database.OpenAsync(Schema(database), ct);
         await using var cmd = c.CreateCommand();
         cmd.CommandText = database.Upsert("settings", ["key"], ["value"]);
         cmd.Param("key", key);
@@ -40,10 +37,6 @@ public static class SettingsTable
         return true;
     }
 
-    internal static async Task EnsureAsync(QuakeDatabase database, DbConnection c, CancellationToken ct)
-    {
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = database.CreateTable("settings", "\"key\" {key} PRIMARY KEY, \"value\" {text} NOT NULL");
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
+    internal static string Schema(QuakeDatabase database) =>
+        database.CreateTable("settings", "\"key\" {key} PRIMARY KEY, \"value\" {text} NOT NULL");
 }

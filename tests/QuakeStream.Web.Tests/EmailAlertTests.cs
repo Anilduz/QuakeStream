@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using QuakeStream.Core;
 using QuakeStream.Core.Sources;
@@ -58,36 +57,24 @@ public sealed partial class EmailAlertTests : IClassFixture<EmailAlertTests.Fact
 
     public EmailAlertTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
+    public sealed class Factory : TestHost
     {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-mail-").FullName;
         public FakeMailSender Mail { get; } = new();
         public PushTests.FakePushService Push { get; } = new();
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void Configure(IWebHostBuilder builder) =>
             builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("EmailAlerts:SubscribeLimit", "1000")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)
                 .ConfigureServices(services =>
                 {
-                    services.RemoveAll<IHostedService>();
                     services.RemoveAll<IMailSender>();
                     services.AddSingleton<IMailSender>(Mail);
                     // The mail queue runs, so confirmation mails go out as in production.
                     services.AddHostedService(sp => sp.GetRequiredService<EmailAlertDispatcher>());
                     services.AddHttpClient(PushDispatcher.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Push);
                 });
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
     }
 
     [GeneratedRegex(@"\?t=([A-Za-z0-9_\-]+)")]

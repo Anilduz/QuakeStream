@@ -16,15 +16,15 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         long? AppDataBytes,
         long? DatabaseBytes,
         long? LogFolderBytes,
-        long? QuakeRows,
-        long? LogRows,
-        long? AdminRows,
         long? DiskFreeBytes,
         long? DiskTotalBytes,
         IReadOnlyList<TableSize> Tables)
     {
         /// <summary>Share of the site folder taken by App_Data (database), 0..1.</summary>
         public double? DataShare => SiteBytes is > 0 && AppDataBytes is { } d ? Math.Min(1, (double)d / SiteBytes.Value) : null;
+
+        /// <summary>Rows in a table, or null when it does not exist (yet) or the database cannot be read.</summary>
+        public long? RowsOf(string table) => Tables.FirstOrDefault(t => t.Name == table)?.Rows;
     }
 
     /// <summary>One database table: its rows and, when the database reports it, its size including indexes.</summary>
@@ -62,7 +62,6 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
             }
 
             var (free, total) = Disk(root);
-            var (quakes, logs, admins) = await CountRowsAsync(ct);
 
             _cached = new Snapshot(
                 time.GetUtcNow(),
@@ -70,9 +69,6 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
                 appData is null ? null : FolderSize(appData),
                 dbBytes,
                 FolderSize(Path.Combine(root, "logs")),
-                quakes,
-                logs,
-                admins,
                 free,
                 total,
                 await TablesAsync(ct));
@@ -178,24 +174,6 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         }
     }
 
-    private async Task<(long?, long?, long?)> CountRowsAsync(CancellationToken ct)
-    {
-        if (!database.MayHaveData)
-        {
-            return (null, null, null);
-        }
-
-        try
-        {
-            await using var c = await database.OpenAsync(ct);
-            return (await CountAsync(c, "quakes", ct), await CountAsync(c, "logs", ct), await CountAsync(c, "admins", ct));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return (null, null, null);
-        }
-    }
-
     /// <summary>Data and log file size of the SQL Server database (pages of 8 KB).</summary>
     private async Task<long?> SqlServerSizeAsync(CancellationToken ct)
     {
@@ -210,23 +188,6 @@ public sealed class StorageUsage(QuakeDatabase database, IWebHostEnvironment env
         {
             return null;
         }
-    }
-
-    private async Task<long?> CountAsync(DbConnection c, string table, CancellationToken ct)
-    {
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = database.IsSqlServer
-            ? "SELECT CASE WHEN OBJECT_ID(@name, N'U') IS NULL THEN 0 ELSE 1 END"
-            : "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @name";
-        cmd.Param("name", table);
-        if (Convert.ToInt64(await cmd.ExecuteScalarAsync(ct)) == 0)
-        {
-            return null;
-        }
-
-        cmd.Parameters.Clear();
-        cmd.CommandText = $"SELECT COUNT(*) FROM \"{table}\"";
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
 
     private static long? FileSize(string path)

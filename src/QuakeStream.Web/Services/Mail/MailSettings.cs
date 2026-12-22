@@ -82,7 +82,7 @@ public sealed class MailSettingsStore(QuakeDatabase database, ILogger<MailSettin
         {
             Current = await SettingsTable.LoadAsync<MailSettings>(database, Key, ct) ?? new MailSettings();
         }
-        catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex.IsStorageFailure() || ex is System.Text.Json.JsonException)
         {
             logger.LogWarning(ex, "Mail settings could not be loaded; e-mail is off");
         }

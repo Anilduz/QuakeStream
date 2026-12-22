@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -27,6 +28,9 @@ public sealed record QuakeDatabase(string? Path, string? SqlServer = null)
     public const string ConnectionStringName = "Depremler";
 
     public bool IsSqlServer => !string.IsNullOrWhiteSpace(SqlServer);
+
+    /// <summary>The provider's display name for the admin panel and health checks.</summary>
+    public string ProviderName => IsSqlServer ? "SQL Server" : "SQLite";
 
     /// <summary>False when storage is off.</summary>
     public bool IsEnabled => IsSqlServer || Path is not null;
@@ -65,6 +69,38 @@ public sealed record QuakeDatabase(string? Path, string? SqlServer = null)
 
         DbConnection c = IsSqlServer ? new SqlConnection(cs) : new SqliteConnection(cs);
         await c.OpenAsync(ct);
+        return c;
+    }
+
+    // Schema DDL already run, per connection string, so stores do not repeat CREATE TABLE on every open.
+    private static readonly ConcurrentDictionary<(string, string), bool> EnsuredSchemas = new();
+
+    /// <summary>
+    /// Opens a connection and makes sure <paramref name="schema"/> (CreateTable/CreateIndex statements) has run,
+    /// once per process, or again when the SQLite file has been removed since.
+    /// </summary>
+    public async Task<DbConnection> OpenAsync(string schema, CancellationToken ct = default)
+    {
+        var fresh = !MayHaveData;
+        var c = await OpenAsync(ct);
+        var key = (ConnectionString!, schema);
+        if (fresh || !EnsuredSchemas.ContainsKey(key))
+        {
+            try
+            {
+                await using var cmd = c.CreateCommand();
+                cmd.CommandText = schema;
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            catch
+            {
+                await c.DisposeAsync();
+                throw;
+            }
+
+            EnsuredSchemas[key] = true;
+        }
+
         return c;
     }
 
@@ -160,6 +196,9 @@ public sealed record QuakeDatabase(string? Path, string? SqlServer = null)
 
 public static class DbCommandExtensions
 {
+    /// <summary>A failure of the database or its file: what stores log and recover from instead of crashing a page.</summary>
+    public static bool IsStorageFailure(this Exception ex) => ex is DbException or IOException or UnauthorizedAccessException;
+
     /// <summary>Adds @name (null becomes DBNull) and returns the command for chaining.</summary>
     public static DbCommand With(this DbCommand cmd, string name, object? value)
     {
