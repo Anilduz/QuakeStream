@@ -7,6 +7,8 @@
 
 **Real-time earthquake map for Türkiye**, built with .NET Aspire, SignalR and Blazor.
 
+**Live site:** [depremler.site](https://depremler.site)
+
 🇹🇷 [Türkçe açıklama](#türkçe)
 
 QuakeStream polls the official **AFAD** event service (with **USGS** as an automatic fallback),
@@ -140,7 +142,7 @@ This is a portfolio project for information only. It is **not** an early-warning
 
 ## Türkçe
 
-**QuakeStream**, Türkiye için gerçek zamanlı deprem haritasıdır. .NET Aspire, SignalR ve Blazor ile geliştirildi.
+**QuakeStream**, Türkiye için gerçek zamanlı deprem haritasıdır. .NET Aspire, SignalR ve Blazor ile geliştirildi. Canlı site: [depremler.site](https://depremler.site)
 
 Uygulama resmi **AFAD** deprem servisini düzenli aralıklarla sorgular; AFAD'a ulaşılamazsa otomatik olarak **USGS**'e geçer. Gelen olayları tek bir modele dönüştürür, revizyonları takip eder (sağlayıcılar büyüklük ve konum bilgisini ilk duyurudan dakikalar sonra güncelleyebiliyor) ve her değişikliği görüldüğü anda tarayıcıya iletir.
 
