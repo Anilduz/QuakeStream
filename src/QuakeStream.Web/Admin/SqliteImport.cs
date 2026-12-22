@@ -61,22 +61,13 @@ public static partial class SqliteImport
         }
     }
 
-    /// <summary>Lets every store create its own tables first, so the copy lands in the real schema.</summary>
+    /// <summary>Creates every store's tables first, so the copy lands in the real schema.</summary>
     private static async Task CreateSchemaAsync(IServiceProvider services, QuakeDatabase database, CancellationToken ct)
     {
         await services.GetRequiredService<QuakeStream.Core.Storage.IQuakeRepository>().InitializeAsync(ct);
-        await using (var c = await database.OpenAsync(ct))
-        {
-            await SettingsTable.EnsureAsync(database, c, ct);
-            await using var cmd = c.CreateCommand();
-            cmd.CommandText = AdminAccounts.Schema(database) + LogStore.Schema(database);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-
-        await services.GetRequiredService<QuakeArchive>().MonthsAsync(ct);
-        await services.GetRequiredService<EmailAlertStore>().CountsAsync(ct);
-        await services.GetRequiredService<PushStore>().StatsAsync(ct);
-        await services.GetRequiredService<FeltStore>().ReportsAsync("", ct);
+        await using var c = await database.OpenAsync(string.Concat(
+            SettingsTable.Schema(database), AdminAccounts.Schema(database), LogStore.Schema(database), QuakeArchive.Schema(database),
+            EmailAlertStore.Schema(database), PushStore.Schema(database), FeltStore.Schema(database)), ct);
     }
 
     /// <returns>Rows copied, or null when the table was skipped.</returns>

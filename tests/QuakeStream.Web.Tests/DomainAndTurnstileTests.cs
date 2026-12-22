@@ -3,8 +3,6 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using QuakeStream.Web.Admin;
 
 namespace QuakeStream.Web.Tests;
@@ -36,30 +34,18 @@ public sealed partial class DomainAndTurnstileTests : IClassFixture<DomainAndTur
         }
     }
 
-    public sealed class Factory : WebApplicationFactory<Program>
+    public sealed class Factory : TestHost
     {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-domain-").FullName;
         public FakeCloudflare Cloudflare { get; } = new();
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void Configure(IWebHostBuilder builder) =>
             builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
                 .UseSetting("Admin:Password", AdminPassword)
                 .ConfigureServices(services =>
                 {
-                    services.RemoveAll<IHostedService>();
                     services.AddHttpClient(Turnstile.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Cloudflare);
                 });
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
     }
 
     private HttpClient Client() => _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });

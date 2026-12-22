@@ -1,6 +1,4 @@
 using System.Net;
-using System.Text.Json;
-using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -14,73 +12,28 @@ public sealed record MaintenanceState(bool Enabled, string MessageTr, string Mes
     public static MaintenanceState Off { get; } = new(false, DefaultTr, DefaultEn, null, null, null);
 }
 
-public sealed partial class MaintenanceStore(QuakeDatabase database, ILogger<MaintenanceStore> logger)
+public sealed partial class MaintenanceStore
 {
-    private const string Key = "maintenance";
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private MaintenanceState? _state;
+    private readonly ILogger<MaintenanceStore> _logger;
+    private readonly StoredSetting<MaintenanceState> _setting;
+
+    public MaintenanceStore(QuakeDatabase database, ILogger<MaintenanceStore> logger)
+    {
+        _logger = logger;
+        _setting = new(database, "maintenance", MaintenanceState.Off, LogLoadFailed, LogSaveFailed);
+    }
 
     /// <summary>True when the switch could not be saved and lives only in this process.</summary>
-    public bool MemoryOnly { get; private set; }
+    public bool MemoryOnly => _setting.MemoryOnly;
 
-    public MaintenanceState Current => _state ?? MaintenanceState.Off;
+    public MaintenanceState Current => _setting.Value ?? MaintenanceState.Off;
 
-    public async Task<MaintenanceState> LoadAsync(CancellationToken ct = default)
-    {
-        if (_state is { } s)
-        {
-            return s;
-        }
-
-        await _gate.WaitAsync(ct);
-        try
-        {
-            if (_state is null && database.MayHaveData)
-            {
-                try
-                {
-                    _state = await SettingsTable.LoadAsync<MaintenanceState>(database, Key, ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogLoadFailed(ex);
-                }
-            }
-
-            _state ??= MaintenanceState.Off;
-            return _state;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public Task<MaintenanceState> LoadAsync(CancellationToken ct = default) => _setting.LoadAsync(ct);
 
     public async Task SaveAsync(MaintenanceState state, CancellationToken ct = default)
     {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            _state = state;
-            MemoryOnly = true;
-            if (database.IsEnabled)
-            {
-                try
-                {
-                    MemoryOnly = !await SettingsTable.SaveAsync(database, Key, state, ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogSaveFailed(ex);
-                }
-            }
-
-            LogChanged(state.Enabled ? "on" : "off", state.ChangedBy ?? "?");
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        await _setting.SaveAsync(state, ct);
+        LogChanged(state.Enabled ? "on" : "off", state.ChangedBy ?? "?");
     }
 
     /// <summary>Whether visitors see the maintenance page right now; a past end time switches it off by itself.</summary>

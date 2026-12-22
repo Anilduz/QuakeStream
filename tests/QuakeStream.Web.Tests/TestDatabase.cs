@@ -1,7 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace QuakeStream.Web.Tests;
 
@@ -45,5 +49,35 @@ public static class TestDatabase
         }
 
         return new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString;
+    }
+}
+
+/// <summary>
+/// A standalone test host: its own database in a temporary folder, no background services (no polling,
+/// no outbound HTTP), removed again when the host is disposed. Subclasses add their own settings in <see cref="Configure"/>.
+/// </summary>
+public abstract class TestHost : WebApplicationFactory<Program>
+{
+    protected string Dir { get; } = Directory.CreateTempSubdirectory("quakestream-test-").FullName;
+
+    protected sealed override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder
+            .UseSetting("QuakeStream:Mode", "Standalone")
+            .UseTestDatabase(Dir)
+            .UseSetting("Site:BaseUrl", "https://deprem.example.org")
+            .ConfigureServices(services => services.RemoveAll<IHostedService>());
+        Configure(builder);
+    }
+
+    protected virtual void Configure(IWebHostBuilder builder)
+    {
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(Dir, true); } catch (IOException) { }
     }
 }

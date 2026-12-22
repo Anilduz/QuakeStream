@@ -1,6 +1,4 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Data.Common;
 using QuakeStream.Core.Storage;
 
 namespace QuakeStream.Web.Admin;
@@ -14,16 +12,23 @@ public sealed record AnalyticsState(string? GtmId, string? SiteVerification, Dat
     public static AnalyticsState Empty { get; } = new(null, null, null, null);
 }
 
-public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfiguration configuration, ILogger<AnalyticsSettings> logger)
+public sealed partial class AnalyticsSettings
 {
-    private const string Key = "analytics";
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private AnalyticsState? _state;
+    private readonly IConfiguration configuration;
+    private readonly ILogger<AnalyticsSettings> _logger;
+    private readonly StoredSetting<AnalyticsState> _setting;
 
-    public bool MemoryOnly { get; private set; }
+    public AnalyticsSettings(QuakeDatabase database, IConfiguration configuration, ILogger<AnalyticsSettings> logger)
+    {
+        this.configuration = configuration;
+        _logger = logger;
+        _setting = new(database, "analytics", AnalyticsState.Empty, LogLoadFailed, LogSaveFailed);
+    }
+
+    public bool MemoryOnly => _setting.MemoryOnly;
 
     /// <summary>Saved panel values, falling back to Analytics:GtmId / Analytics:SiteVerification in configuration.</summary>
-    public AnalyticsState Current => _state is { } s
+    public AnalyticsState Current => _setting.Value is { } s
         ? s with { GtmId = s.GtmId ?? Normalize(configuration["Analytics:GtmId"]), SiteVerification = s.SiteVerification ?? Clean(configuration["Analytics:SiteVerification"]) }
         : new AnalyticsState(Normalize(configuration["Analytics:GtmId"]), Clean(configuration["Analytics:SiteVerification"]), null, null);
 
@@ -32,10 +37,6 @@ public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfigura
 
     [GeneratedRegex("^[A-Za-z0-9_-]{10,100}$")]
     private static partial Regex TokenPattern();
-
-    public static bool IsValidGtmId(string? value) => value is null || GtmPattern().IsMatch(value);
-
-    public static bool IsValidToken(string? value) => value is null || TokenPattern().IsMatch(value);
 
     /// <summary>Upper-cases and trims; null for empty or malformed ids so nothing unexpected reaches the page.</summary>
     public static string? Normalize(string? value)
@@ -64,60 +65,14 @@ public sealed partial class AnalyticsSettings(QuakeDatabase database, IConfigura
 
     public async Task<AnalyticsState> LoadAsync(CancellationToken ct = default)
     {
-        if (_state is not null)
-        {
-            return Current;
-        }
-
-        await _gate.WaitAsync(ct);
-        try
-        {
-            if (_state is null && database.MayHaveData)
-            {
-                try
-                {
-                    _state = await SettingsTable.LoadAsync<AnalyticsState>(database, Key, ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogLoadFailed(ex);
-                }
-            }
-
-            _state ??= AnalyticsState.Empty;
-            return Current;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        await _setting.LoadAsync(ct);
+        return Current;
     }
 
     public async Task SaveAsync(AnalyticsState state, CancellationToken ct = default)
     {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            _state = state;
-            MemoryOnly = true;
-            if (database.IsEnabled)
-            {
-                try
-                {
-                    MemoryOnly = !await SettingsTable.SaveAsync(database, Key, state, ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogSaveFailed(ex);
-                }
-            }
-
-            LogChanged(state.GtmId ?? "(none)", state.ChangedBy ?? "?");
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        await _setting.SaveAsync(state, ct);
+        LogChanged(state.GtmId ?? "(none)", state.ChangedBy ?? "?");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Analytics settings changed (GTM {GtmId}) by {User}")]

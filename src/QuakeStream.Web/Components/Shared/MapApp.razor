@@ -42,7 +42,7 @@
         <h1 class="sr-only">@T("app.title")</h1>
 
         <section class="readout" aria-label="@T("stats.last24")">
-            <div><b>@_last24hCount</b><small>@T("stats.last24")</small></div>
+            <div><b>@_day.Count</b><small>@T("stats.last24")</small></div>
             <div class="sev-@(_strongest24h?.Severity.ToString().ToLowerInvariant() ?? "none")"><b>@(_strongest24h is null ? "–" : _strongest24h.Magnitude.ToString("0.0", CultureInfo.InvariantCulture))</b><small>@T("stats.strongest")</small></div>
             <div><b>@_visible.Count</b><small>@T("stats.filtered")</small></div>
         </section>
@@ -369,6 +369,7 @@
     };
 
     private static readonly string[] RangeKeys = ["24h", "7d", "30d"];
+    private static readonly System.Text.Json.JsonSerializerOptions LiteJson = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     /// <summary>"tr" or "en".</summary>
     [Parameter] public string Lang { get; set; } = L10n.Tr;
@@ -415,7 +416,6 @@
 
     // Derived view state, recomputed when data or filters change.
     private List<Earthquake> _visible = [];
-    private int _last24hCount;
     private List<Earthquake> _day = [];
     private Earthquake? _strongest24h;
     private List<(string Key, string Label, int Count)> _provinces = [];
@@ -472,7 +472,7 @@
             country = string.IsNullOrEmpty(_country),
             savedApplied = SavedFiltersApplied,
             text = new { details = T("list.details"), away = "" },
-        }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)).Replace("</", "<\\/");
+        }, LiteJson).Replace("</", "<\\/");
     }
 
     private QuakeQuery CurrentQuery()
@@ -563,7 +563,6 @@
         _visible = (_dateQuakes ?? all).Where(query.Matches).OrderByDescending(q => q.OccurredAt).ToList();
 
         var last24h = all.Where(q => q.OccurredAt >= now.AddHours(-24)).ToList();
-        _last24hCount = last24h.Count;
         _day = last24h;
         _strongest24h = last24h.MaxBy(q => q.Magnitude);
 
@@ -667,7 +666,7 @@
             _date = day;
             await LoadDateAsync();
         }
-        if (InitialRange is "24h" or "7d" or "30d") _range = InitialRange;
+        if (RangeKeys.Contains(InitialRange)) _range = InitialRange;
         if (InitialMinMagnitude is >= 0 and <= 9) _minMagnitude = Math.Round(InitialMinMagnitude.Value * 2) / 2;
         if (InitialCountry is { Length: 2 } c && c.All(char.IsAsciiLetter)) _country = c.ToUpperInvariant();
         if (InitialDepth is "shallow" or "mid" or "deep") _depth = InitialDepth;

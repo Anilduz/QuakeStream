@@ -56,7 +56,7 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
 
             _key = Convert.FromBase64String(stored);
         }
-        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException or FormatException or JsonException)
+        catch (Exception ex) when (ex.IsStorageFailure() || ex is FormatException or JsonException)
         {
             logger.LogWarning(ex, "E-mail alert key could not be loaded; e-mail alerts are off");
             _key = null;
@@ -291,11 +291,9 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
 
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private async Task<DbConnection> OpenAsync(CancellationToken ct)
-    {
-        var c = await database.OpenAsync(ct);
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = database.CreateTable("email_alerts", """
+    private Task<DbConnection> OpenAsync(CancellationToken ct) => database.OpenAsync(Schema(database), ct);
+
+    internal static string Schema(QuakeDatabase database) => database.CreateTable("email_alerts", """
                 id              {id},
                 email           {key} {nocase} NOT NULL UNIQUE,
                 min_magnitude   {real} NOT NULL,
@@ -311,7 +309,4 @@ public sealed class EmailAlertStore(QuakeDatabase database, ILogger<EmailAlertSt
                 confirm_sent_at {int} NULL
             """)
             + database.CreateIndex("ix_email_alerts_token", "email_alerts", "token_hash");
-        await cmd.ExecuteNonQueryAsync(ct);
-        return c;
-    }
 }

@@ -67,8 +67,6 @@ public static class Countries
         return names.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    public static IEnumerable<string> AllCodes => ByCode.Keys;
-
     public static bool IsKnown(string? code) => code is not null && ByCode.ContainsKey(code);
 
     /// <summary>Country name in the given language ("tr" or "en"); the code itself if unknown.</summary>

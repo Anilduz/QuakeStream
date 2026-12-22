@@ -45,7 +45,7 @@ public sealed class StorageHealthCheck(IQuakeRepository repository, QuakeStream.
         try
         {
             await repository.PingAsync(cancellationToken);
-            return HealthCheckResult.Healthy(database.IsSqlServer ? "SQL Server" : "SQLite");
+            return HealthCheckResult.Healthy(database.ProviderName);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

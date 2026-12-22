@@ -12,8 +12,6 @@ public sealed class SqlQuakeRepository(QuakeDatabase database) : IQuakeRepositor
 {
     public bool IsEnabled => true;
 
-    public string? DatabasePath => database.FilePath;
-
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
@@ -123,7 +121,7 @@ public sealed class SqlQuakeRepository(QuakeDatabase database) : IQuakeRepositor
     {
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM quakes";
+        command.CommandText = database.IsSqlServer ? "SELECT TOP (1) 1 FROM quakes" : "SELECT 1 FROM quakes LIMIT 1";
         await command.ExecuteScalarAsync(cancellationToken);
     }
 

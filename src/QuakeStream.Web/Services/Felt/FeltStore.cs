@@ -83,7 +83,7 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
         {
             return FeltSummary.Build(q, await ReportsAsync(q.Id, ct));
         }
-        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex.IsStorageFailure())
         {
             logger.LogWarning(ex, "Felt reports could not be read");
             return FeltSummary.Empty;
@@ -137,11 +137,9 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private async Task<DbConnection> OpenAsync(CancellationToken ct)
-    {
-        var c = await database.OpenAsync(ct);
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = database.CreateTable("felt_reports", """
+    private Task<DbConnection> OpenAsync(CancellationToken ct) => database.OpenAsync(Schema(database), ct);
+
+    internal static string Schema(QuakeDatabase database) => database.CreateTable("felt_reports", """
                 id         {id},
                 quake_id   {key} NOT NULL,
                 cell_lat   {int} NOT NULL,
@@ -151,9 +149,6 @@ public sealed class FeltStore(QuakeDatabase database, TimeProvider time, ILogger
             """)
             + database.CreateIndex("ix_felt_quake", "felt_reports", "quake_id")
             + database.CreateIndex("ix_felt_created", "felt_reports", "created_at");
-        await cmd.ExecuteNonQueryAsync(ct);
-        return c;
-    }
 }
 
 /// <summary>Deletes reports older than 90 days, shortly after start and then twice a day.</summary>
@@ -175,7 +170,7 @@ public sealed class FeltCleanup(FeltStore store, ILogger<FeltCleanup> logger) : 
                         logger.LogInformation("Deleted {Count} felt reports older than 90 days", n);
                     }
                 }
-                catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex.IsStorageFailure())
                 {
                     logger.LogWarning(ex, "Old felt reports could not be deleted");
                 }

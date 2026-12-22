@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,25 +23,12 @@ public sealed partial class ArchiveTests : IClassFixture<ArchiveTests.Factory>
 
     public ArchiveTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
+    public sealed class Factory : TestHost
     {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-archive-").FullName;
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        protected override void Configure(IWebHostBuilder builder) =>
             builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
                 .UseSetting("Admin:Username", AdminUser)
-                .UseSetting("Admin:Password", AdminPassword)
-                .ConfigureServices(services => services.RemoveAll<IHostedService>());
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
+                .UseSetting("Admin:Password", AdminPassword);
     }
 
     // 21:30 UTC on 20 December is 00:30 on 21 December in Türkiye: the slug carries the Turkish date.

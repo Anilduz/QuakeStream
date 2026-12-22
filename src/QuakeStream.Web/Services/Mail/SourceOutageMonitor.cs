@@ -117,7 +117,7 @@ public sealed partial class SourceOutageMonitor(
 
     private static string Minutes(TimeSpan span) => ((int)span.TotalMinutes).ToString(CultureInfo.InvariantCulture);
 
-    private static string Tsi(DateTimeOffset t) => QuakeText.ToTurkeyTime(t).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+    private static string Tsi(DateTimeOffset t) => QuakeText.TurkeyText(t);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Source outage check failed")]
     private partial void LogFailed(Exception ex);

@@ -4,8 +4,6 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using QuakeStream.Core;
 using QuakeStream.Web.Services;
 using QuakeStream.Web.Services.Felt;
@@ -20,24 +18,7 @@ public sealed class PlacesTests : IClassFixture<PlacesTests.Factory>
 
     public PlacesTests(Factory factory) => _factory = factory;
 
-    public sealed class Factory : WebApplicationFactory<Program>
-    {
-        private readonly string _dir = Directory.CreateTempSubdirectory("quakestream-places-").FullName;
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-            builder
-                .UseSetting("QuakeStream:Mode", "Standalone")
-                .UseTestDatabase(_dir)
-                .UseSetting("Site:BaseUrl", "https://deprem.example.org")
-                .ConfigureServices(services => services.RemoveAll<IHostedService>());
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, true); } catch (IOException) { }
-        }
-    }
+    public sealed class Factory : TestHost;
 
     private void Seed(params Earthquake[] quakes)
     {

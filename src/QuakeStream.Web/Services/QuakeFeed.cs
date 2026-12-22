@@ -22,6 +22,9 @@ public sealed class QuakeFeed : IQuakeNotifier
     private readonly Dictionary<string, Earthquake> _quakes = new(StringComparer.Ordinal);
     private int _appliedSinceTrim;
 
+    // Newest first, rebuilt only after a change: every open map page asks for it on each new event.
+    private Earthquake[]? _sorted;
+
     /// <summary>Events older than this are dropped from memory (the database keeps them).</summary>
     public TimeSpan Window { get; set; } = TimeSpan.FromDays(30);
 
@@ -34,7 +37,7 @@ public sealed class QuakeFeed : IQuakeNotifier
     {
         lock (_gate)
         {
-            return _quakes.Values.OrderByDescending(q => q.OccurredAt).ToList();
+            return _sorted ??= [.. _quakes.Values.OrderByDescending(q => q.OccurredAt)];
         }
     }
 
@@ -51,6 +54,7 @@ public sealed class QuakeFeed : IQuakeNotifier
         lock (_gate)
         {
             _quakes[quake.Id] = quake;
+            _sorted = null;
             if (++_appliedSinceTrim >= 200)
             {
                 _appliedSinceTrim = 0;
@@ -70,6 +74,8 @@ public sealed class QuakeFeed : IQuakeNotifier
             {
                 _quakes[quake.Id] = quake;
             }
+
+            _sorted = null;
         }
     }
 

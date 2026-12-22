@@ -20,7 +20,7 @@
     <div class="adm-stat"><span>Türkiye</span><b>@_stats.Turkey</b><small>tüm Türkiye</small></div>
     <div class="adm-stat"><span>Tek il</span><b>@_stats.Province</b><small>il seçenler</small></div>
     <div class="adm-stat"><span>Dünya</span><b>@_stats.World</b><small>büyük depremler</small></div>
-    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + t.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture) : "uygulama açıldığından beri")</small></div>
+    <div class="adm-stat"><span>Gönderilen</span><b>@_stats.Sent</b><small>@(_stats.LastSentAt is { } t ? "son: " + QuakeText.TurkeyText(t, withYear: false) : "uygulama açıldığından beri")</small></div>
     <div class="adm-stat"><span>Başarısız</span><b>@_stats.Failed</b><small>@(_stats.LastError ?? "hata yok")</small></div>
 </section>
 
