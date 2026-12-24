@@ -180,6 +180,10 @@ app.MapRazorComponents<App>()
     .WithPageCacheAttributes()
     .AddInteractiveServerRenderMode();
 
+// Uptime monitors on the free tier send HEAD requests to /; Razor Components only map GET and POST.
+app.MapMethods("/", [HttpMethods.Head], () => Results.Ok())
+    .ExcludeFromDescription();
+
 if (standalone)
 {
     app.MapOpenApi();

@@ -131,4 +131,13 @@ public sealed class SiteTests : IClassFixture<SiteTests.Factory>
         var detail = await client.GetStringAsync("/deprem/afad/9001");
         Assert.Contains("href=\"/il/balikesir\"", detail);
     }
+
+    [Fact]
+    public async Task Head_request_to_root_returns_ok_for_uptime_monitors()
+    {
+        var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Head, "/");
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 }
