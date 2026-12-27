@@ -3,6 +3,8 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # The root README is not part of the published site, so changing only it must not take the site offline.
+    paths-ignore: [README.md]
   workflow_dispatch:
 
 concurrency:
@@ -100,7 +102,8 @@ jobs:
           lftp -f offline.lftp
           echo "offline=true" >> "$GITHUB_OUTPUT"
           sleep 15
-          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup"; echo bye; } > backup.lftp
+          # Debug symbols are large and not needed to run the app, so they stay out of the rollback copy.
+          { cat lftp.rc; echo "mirror --parallel=2 --exclude-glob *.pdb --exclude-glob logs/ --exclude-glob app_offline.htm --exclude-glob appsettings.Local.json --exclude-glob App_Data/ \"$REMOTE_DIR\" backup"; echo bye; } > backup.lftp
           # No trailing slash on the local target: with one, lftp mirrors into backup/<remote dir name>/.
           lftp -f backup.lftp
           # Never replace the server backup with an incomplete copy: the files the app needs to start must be there.
